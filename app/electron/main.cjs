@@ -2,6 +2,7 @@
 const { app, BrowserWindow, shell, globalShortcut, Menu, nativeImage } = require('electron');
 const path = require('path');
 const { start } = require('../server/server.cjs');
+const { installAdBlock } = require('./adblock.cjs');
 
 let win = null;
 const ONLINE = 'https://evanpao.github.io/';
@@ -19,6 +20,7 @@ async function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, backgroundThrottling: false },
   });
   Menu.setApplicationMenu(null);
+  installAdBlock(win);
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
   const LOCAL = `http://localhost:${port}/`;
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(LOCAL) && !url.startsWith(ONLINE)) { e.preventDefault(); shell.openExternal(url); } });

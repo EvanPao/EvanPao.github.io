@@ -50,9 +50,9 @@
   - solution dans Écho : le bouton **« Écran allumé »** garde l'écran actif (baisse la luminosité pour économiser la batterie) ;
   - la seule écoute écran verrouillé autorisée par YouTube est celle de l'abonnement YouTube Premium, dans l'app YouTube Music ou YouTube.
 - **Lecture automatique :** sur iPhone, le premier morceau se lance d'un appui sur ▶ ; ensuite, les morceaux s'enchaînent seuls.
-- **Pubs :** le lecteur YouTube peut afficher les publicités prévues par YouTube.
-  - Écho ne les bloque pas : bloquer les pubs dans le lecteur officiel est interdit par les règles de YouTube ;
-  - la seule façon autorisée de ne plus en avoir est l'abonnement **YouTube Premium** ; elles disparaissent alors dans le lecteur quand le navigateur est connecté au compte YouTube Premium (pas vérifié dans l'app installée sur l'écran d'accueil de l'iPhone).
+- **Pubs :**
+  - **app PC :** un bloqueur intégré coupe les serveurs publicitaires et passe automatiquement les pubs vidéo qui arriveraient quand même. C'est contraire aux conditions d'utilisation de YouTube : usage personnel uniquement, et YouTube peut changer son lecteur et rendre le bloqueur inefficace du jour au lendemain ;
+  - **iPhone :** impossible depuis une app web, iOS interdit à une page de toucher au contenu du lecteur YouTube intégré. Seul YouTube Premium retire les pubs sur iPhone.
 - **Morceaux refusés :** certains clips (souvent les chaînes VEVO ou de labels) interdisent la lecture hors de YouTube.
   - Écho passe alors automatiquement au suivant et marque le morceau « lisible seulement sur YouTube » ;
   - ce refus est oublié au bout de 3 jours, et un clic direct sur le morceau retente toujours sa lecture.
