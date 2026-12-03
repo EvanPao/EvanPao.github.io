@@ -1,6 +1,6 @@
 // Lecteur YouTube officiel (IFrame Player API) + file d'attente.
 // Le lecteur est toujours visible, à sa taille standard, avec ses propres commandes.
-import { getState, isBlocked, setState, setTime, toast, trackById, type Playlist, type Track } from './store';
+import { getState, isBlocked, remember, setState, setTime, toast, trackById, type Playlist, type Track } from './store';
 import { playlistIdFromLink } from './clean';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -109,6 +109,7 @@ function shuffled<T>(a: T[]): T[] { const b = [...a]; for (let i = b.length - 1;
 export function playList(ids: string[], startId: string | undefined, source: NonNullable<ReturnType<typeof getState>['source']>, forceShuffle?: boolean) {
   const usable = ids.filter((id, i, a) => a.indexOf(id) === i);
   if (!usable.length) return;
+  remember(usable);
   const shuffle = forceShuffle ?? getState().shuffle;
   let queue = usable;
   if (shuffle) { const first = startId ?? usable[Math.floor(Math.random() * usable.length)]; queue = [first, ...shuffled(usable.filter((x) => x !== first))]; }
@@ -133,6 +134,7 @@ export function cycleRepeat() {
   const r = getState().repeat; setState({ repeat: r === 'all' ? 'one' : r === 'one' ? 'off' : 'all' });
 }
 export function playNext(id: string) {
+  remember([id]);
   const s = getState(); const q = [...s.queue];
   const at = q.indexOf(id); if (at >= 0 && at !== s.index) q.splice(at, 1);
   const idx = q.indexOf(s.queue[s.index]);
@@ -140,6 +142,7 @@ export function playNext(id: string) {
   q.splice(idx + 1, 0, id); setState({ queue: q, index: idx }); toast('Sera joué juste après.');
 }
 export function addToQueue(id: string) {
+  remember([id]);
   const s = getState(); if (!s.queue.length) { playList([id], id, { kind: 'track', title: 'Morceau' }); return; }
   setState({ queue: [...s.queue, id] }); toast('Ajouté à la file d’attente.');
 }
@@ -153,7 +156,7 @@ export function moveInQueue(from: number, to: number) {
 }
 export function jumpTo(i: number) { loadIndex(i); }
 export function toggleFavorite(id: string) {
-  const f = getState().favorites;
+  const f = getState().favorites; remember([id]);
   setState({ favorites: f.includes(id) ? f.filter((x) => x !== id) : [id, ...f] });
 }
 
@@ -238,6 +241,30 @@ export function addLink(link: string): string | null {
   if (!s.links.includes(id)) setState({ links: [...s.links, id] });
   return id;
 }
+// ---------- Playlists créées dans Écho ----------
+export function createMine(title: string, firstId?: string): string {
+  const id = 'my-' + Date.now().toString(36);
+  if (firstId) remember([firstId]);
+  const t = firstId ? trackById(firstId) : undefined;
+  setState((s) => ({ mine: [...s.mine, { id, title: title.trim() || 'Ma playlist', tracks: t ? [t] : [] }] }));
+  return id;
+}
+export function addToMine(pid: string, id: string) {
+  remember([id]);
+  const t = trackById(id); if (!t) return;
+  const p = getState().mine.find((x) => x.id === pid); if (!p) return;
+  if (p.tracks.some((x) => x.id === id)) { toast(`Déjà dans « ${p.title} ».`); return; }
+  setState((s) => ({ mine: s.mine.map((x) => (x.id === pid ? { ...x, tracks: [...x.tracks, t] } : x)) }));
+  toast(`Ajouté à « ${p.title} ».`);
+}
+export function removeFromMine(pid: string, id: string) {
+  setState((s) => ({ mine: s.mine.map((x) => (x.id === pid ? { ...x, tracks: x.tracks.filter((t) => t.id !== id) } : x)) }));
+}
+export function renameMine(pid: string, title: string) {
+  setState((s) => ({ mine: s.mine.map((x) => (x.id === pid ? { ...x, title: title.trim() || x.title } : x)) }));
+}
+export function deleteMine(pid: string) { setState((s) => ({ mine: s.mine.filter((x) => x.id !== pid) })); }
+
 export function removeLink(id: string) {
   setState((s) => ({ links: s.links.filter((x) => x !== id), playlists: s.playlists.filter((p) => p.id !== id) }));
 }

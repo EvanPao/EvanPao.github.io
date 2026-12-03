@@ -11,6 +11,7 @@ import { channelName } from './lib/clean';
 import { next, prev, seek, toggle } from './lib/player';
 import { getTime } from './lib/store';
 import { useWakeLock } from './lib/wake';
+import { canSearchYouTube } from './lib/yt';
 
 function useWide() {
   const q = '(min-width: 1000px)';
@@ -75,7 +76,7 @@ function TopNav({ wide }: { wide: boolean }) {
       <button key={n.v} className={view.name === n.v || (n.v === 'playlists' && view.name === 'playlist') ? 'on' : ''} onClick={() => go({ name: n.v } as never)}>{n.v === 'phone' ? 'Sur mon téléphone' : n.l}</button>)}</nav>}
     {wide ? <div className="search glass">
       <Icon n="search" size={20} />
-      <input value={q} onFocus={() => view.name !== 'search' && setState({ view: { name: 'search', q: '' } })} onChange={(e) => setState({ view: { name: 'search', q: e.target.value } })} placeholder="Chercher dans mes playlists" aria-label="Chercher dans mes playlists" />
+      <input value={q} onFocus={() => view.name !== 'search' && setState({ view: { name: 'search', q: '' } })} onChange={(e) => setState({ view: { name: 'search', q: e.target.value } })} placeholder={canSearchYouTube() ? 'Chercher un titre, un artiste…' : 'Chercher dans mes playlists'} aria-label="Rechercher" />
     </div> : <span style={{ flex: 1 }} />}
     <ThemeToggle />
   </header>;

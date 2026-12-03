@@ -1,5 +1,5 @@
 // Version PC d'Écho : ouvre la version en ligne (toujours à jour). Sans Internet, ouvre la copie intégrée (serveur local).
-const { app, BrowserWindow, shell, globalShortcut, Menu, nativeImage, Tray, ipcMain, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, shell, globalShortcut, Menu, nativeImage, Tray, ipcMain, powerSaveBlocker, net } = require('electron');
 const path = require('path');
 const { start } = require('../server/server.cjs');
 const { installAdBlock } = require('./adblock.cjs');
@@ -53,6 +53,14 @@ async function createWindow() {
     if (quitting) return;
     e.preventDefault(); win.hide();
     if (!told && process.platform === 'win32') { told = true; tray.displayBalloon({ iconType: 'info', title: 'Écho continue de jouer', content: 'Écho est près de l’horloge. Clic droit sur son icône pour mettre en pause ou quitter.' }); }
+  });
+  // Recherche dans tout YouTube : seule la recherche interne de YouTube est autorisée.
+  ipcMain.removeHandler('echo-yt');
+  ipcMain.handle('echo-yt', async (_e, p, body) => {
+    if (typeof p !== 'string' || !/^\/youtubei\/v1\/search(\?|$)/.test(p) || typeof body !== 'string' || body.length > 20000) throw new Error('refusé');
+    const r = await net.fetch('https://www.youtube.com' + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.text();
   });
   ipcMain.on('echo-state', (_e, st) => {
     now = st; menu(); tray.setToolTip(st.title ? `Écho · ${st.title}` : 'Écho');

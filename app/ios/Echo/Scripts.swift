@@ -7,6 +7,7 @@ enum Scripts {
       window.echo = {
         desktop: true, ios: true,
         onMedia: function (cb) { window.__echoMediaCb = cb; },
+        ytFetch: function (p, b) { return webkit.messageHandlers.echoFetch.postMessage({ path: String(p), body: String(b) }); },
         setState: function (p, t, a, id) {
           try { webkit.messageHandlers.echo.postMessage({ type: 'state', playing: !!p, title: String(t || ''), artist: String(a || ''), id: String(id || '') }); } catch (e) {}
         }

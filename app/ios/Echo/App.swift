@@ -39,6 +39,7 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
         cfg.websiteDataStore = .default()
         let uc = cfg.userContentController
         uc.add(WeakHandler(self), name: "echo")
+        uc.addScriptMessageHandler(SearchHandler(host: site.host ?? ""), contentWorld: .page, name: "echoFetch")
         uc.addUserScript(WKUserScript(source: Scripts.bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         uc.addUserScript(WKUserScript(source: Scripts.frame, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         uc.addUserScript(WKUserScript(source: Scripts.frame, injectionTime: .atDocumentEnd, forMainFrameOnly: false))
@@ -194,6 +195,20 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
         return nil
     }
 
+    // fenêtres « OK / Annuler » demandées par la page (ex. supprimer une playlist)
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        let a = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler() })
+        present(a, animated: true)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let a = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "Annuler", style: .cancel) { _ in completionHandler(false) })
+        a.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(true) })
+        present(a, animated: true)
+    }
+
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { retryLater(error) }
@@ -214,6 +229,31 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
             guard let self = self else { return }
             self.web.load(URLRequest(url: self.site))
         }
+    }
+}
+
+// Recherche dans tout YouTube : la page Écho demande, l'app interroge la recherche de YouTube
+// (seule cette adresse est autorisée) et renvoie la réponse.
+final class SearchHandler: NSObject, WKScriptMessageHandlerWithReply {
+    private let host: String
+    init(host: String) { self.host = host }
+
+    func userContentController(_ uc: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
+        guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == host,
+              let b = message.body as? [String: Any], let path = b["path"] as? String, let body = b["body"] as? String,
+              path.hasPrefix("/youtubei/v1/search"), body.utf8.count < 20000,
+              let url = URL(string: "https://www.youtube.com" + path) else { replyHandler(nil, "refusé"); return }
+        var req = URLRequest(url: url, timeoutInterval: 15)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = body.data(using: .utf8)
+        URLSession.shared.dataTask(with: req) { data, resp, err in
+            let ok = (resp as? HTTPURLResponse)?.statusCode == 200
+            let text = data.flatMap { String(data: $0, encoding: .utf8) }
+            DispatchQueue.main.async {
+                if ok, let t = text { replyHandler(t, nil) } else { replyHandler(nil, err?.localizedDescription ?? "erreur") }
+            }
+        }.resume()
     }
 }
 

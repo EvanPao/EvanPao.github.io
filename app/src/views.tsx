@@ -3,10 +3,11 @@ import { Icon } from './components/Icons';
 import { Controls, Empty, MoodChip, MoodPicker, NowInfo, Progress, Thumb, TrackRow, Viz, Vinyl, moodVars } from './components/ui';
 import { LyricsPanel, QueuePanel, Tabs } from './components/Panels';
 import { PlayerSlot } from './components/PlayerHost';
-import { getState, go, isBlocked, moodOf, playlistMood, setState, toast, useStore, type Playlist } from './lib/store';
+import { getState, go, isBlocked, moodOf, playlistMood, setState, toast, useStore, type Playlist, type Track } from './lib/store';
+import { canSearchYouTube, searchYouTube } from './lib/yt';
 import { MOODS, dominantMood } from './lib/moods';
 import { fold } from './lib/clean';
-import { addLink, playList, removeLink } from './lib/player';
+import { addLink, createMine, deleteMine, playList, removeFromMine, removeLink, renameMine } from './lib/player';
 import { requestScan } from './scan';
 import { wakeHint, wakeLockSupported } from './lib/wake';
 
@@ -29,7 +30,7 @@ function PlaylistCard({ p, w }: { p: Playlist; w?: number }) {
 }
 
 export function Home() {
-  const playlists = useStore((s) => s.playlists);
+  const playlists = useStore((s) => s.playlists); const mine = useStore((s) => s.mine);
   const history = useStore((s) => s.history);
   const curId = useStore((s) => s.queue[s.index]);
   const mood = curId ? moodOf(curId) : dominantMood(history.slice(0, 10).map((h) => moodOf(h)));
@@ -37,7 +38,7 @@ export function Home() {
     <div className="kicker">{dateLabel()}</div>
     <h1 className="hello serif">{greeting()}.<br />{moment()}, ça sonne <i className="accent">{MOODS[mood].word}</i>.</h1>
     <div className="sec-head"><h2>Mes playlists</h2><button className="linkbtn" onClick={() => go({ name: 'playlists' })}>Gérer</button></div>
-    {playlists.length ? <div className="pl-row">{playlists.map((p) => <PlaylistCard key={p.id} p={p} />)}</div>
+    {playlists.length ? <div className="pl-row">{[...mine, ...playlists].map((p) => <PlaylistCard key={p.id} p={p} />)}</div>
       : <Empty title="Chargement des playlists…">Première ouverture : Écho lit tes playlists avec le lecteur YouTube.</Empty>}
     <SafariTip />
     <TrendStrip />
@@ -50,9 +51,18 @@ export function Home() {
 
 export function Playlists() {
   const playlists = useStore((s) => s.playlists), links = useStore((s) => s.links), scanning = useStore((s) => s.scanning);
+  const mine = useStore((s) => s.mine);
   const [link, setLink] = useState('');
+  const [name, setName] = useState('');
   return <div className="view">
     <h1 className="title serif">Mes playlists</h1>
+    <div className="sec-head"><h2>Créées dans Écho</h2></div>
+    {mine.length > 0 && <div className="pl-row wrap">{mine.map((p) => <PlaylistCard key={p.id} p={p} />)}</div>}
+    <form className="filter" onSubmit={(e) => { e.preventDefault(); const id = createMine(name); setName(''); go({ name: 'playlist', id }); }}>
+      <Icon n="plus" size={18} /><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nom d’une nouvelle playlist, puis Entrée" aria-label="Nouvelle playlist" />
+    </form>
+    <p className="soft small" style={{ margin: '-4px 4px 8px' }}>Pour y ranger un son : bouton ⋯ à côté du morceau → « Ajouter à une playlist ».</p>
+    <div className="sec-head"><h2>Depuis YouTube</h2></div>
     <div className="pl-row wrap">{playlists.map((p) => <PlaylistCard key={p.id} p={p} />)}</div>
     {playlists.some((p) => p.error === 'private') && <div className="note">Une playlist n’a pas pu être lue : elle est sans doute <b>privée</b>. Sur YouTube, ouvre-la, puis « Modifier » (le crayon) → Visibilité → <b>Non répertoriée</b> ou <b>Publique</b>, puis appuie sur « Actualiser ».</div>}
     <div className="card glass manage">
@@ -73,13 +83,21 @@ export function Playlists() {
 }
 
 export function PlaylistView({ id }: { id: string }) {
-  const p = useStore((s) => s.playlists.find((x) => x.id === id) || s.discover.find((x) => x.id === id));
+  const p = useStore((s) => s.mine.find((x) => x.id === id) || s.playlists.find((x) => x.id === id) || s.discover.find((x) => x.id === id));
+  const isMine = id.startsWith('my-');
+  const [edit, setEdit] = useState(false);
   const isChart = useStore((s) => s.discover.some((x) => x.id === id));
   const curId = useStore((s) => s.queue[s.index]);
   const srcId = useStore((s) => s.source?.id);
   const [q, setQ] = useState('');
   const [pick, setPick] = useState(false);
   if (!p) return <div className="view"><Empty title="Playlist introuvable" /></div>;
+  if (isMine && !p.tracks.length) return <div className="view">
+    <div className="kicker">Créée dans Écho</div>
+    <h1 className="title serif">{p.title}</h1>
+    <Empty title="Playlist vide">Cherche un son (onglet Recherche), puis bouton ⋯ → « Ajouter à une playlist ».</Empty>
+    <div className="row center"><button className="btn ghost" onClick={() => { deleteMine(p.id); go({ name: 'playlists' }); }}>Supprimer la playlist</button></div>
+  </div>;
   const m = playlistMood(p); const cover = coverOf(p);
   const ids = p.tracks.map((t) => t.id);
   const shown = q ? p.tracks.filter((t) => fold(t.title + ' ' + t.author).includes(fold(q))) : p.tracks;
@@ -88,19 +106,25 @@ export function PlaylistView({ id }: { id: string }) {
     <div className="pl-head">
       <div className="pl-zone big"><Vinyl size={0} spin={srcId === p.id} />{cover && <Thumb id={cover} q="hqdefault" />}</div>
       <div>
-        <div className="kicker">{isChart ? 'Classement YouTube' : 'Playlist'} · {p.tracks.length} titres</div>
-        <h1 className="title serif">{p.title}</h1>
+        <div className="kicker">{isChart ? 'Classement YouTube' : isMine ? 'Créée dans Écho' : 'Playlist'} · {p.tracks.length} titres</div>
+        {edit ? <form onSubmit={(e) => { e.preventDefault(); renameMine(p.id, (e.currentTarget.elements.namedItem('n') as HTMLInputElement).value); setEdit(false); }}>
+          <input name="n" className="title serif rename" defaultValue={p.title} autoFocus onBlur={(e) => { renameMine(p.id, e.target.value); setEdit(false); }} aria-label="Nom de la playlist" />
+        </form> : <h1 className="title serif">{p.title}</h1>}
         <div className="row"><MoodChip mood={m} onClick={() => setPick(!pick)} /><span className="soft small">{pick ? 'Choisis l’ambiance de la playlist :' : 'touche pour changer'}</span></div>
         {pick && <MoodPicker id={'pl:' + p.id} onDone={() => setPick(false)} />}
         <div className="row" style={{ marginTop: 18 }}>
           <button className="btn" onClick={() => playList(ids, undefined, src, false)}><Icon n="play" size={18} />Lire</button>
           <button className="btn ghost" onClick={() => playList(ids, undefined, src, true)}><Icon n="shuffle" size={18} />Aléatoire</button>
-          <a className="btn ghost" href={`https://www.youtube.com/playlist?list=${p.id}`} target="_blank" rel="noreferrer"><Icon n="ext" size={18} />YouTube</a>
+          {isMine ? <>
+            <button className="btn ghost" onClick={() => setEdit(true)}>Renommer</button>
+            <button className="btn ghost" onClick={() => { if (window.confirm(`Supprimer « ${p.title} » ?`)) { deleteMine(p.id); go({ name: 'playlists' }); } }}>Supprimer</button>
+          </> : <a className="btn ghost" href={`https://www.youtube.com/playlist?list=${p.id}`} target="_blank" rel="noreferrer"><Icon n="ext" size={18} />YouTube</a>}
         </div>
       </div>
     </div>
     <div className="filter"><Icon n="search" size={18} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Filtrer dans « ${p.title} »`} aria-label="Filtrer" /></div>
-    <div className="list">{shown.map((t) => <TrackRow key={t.id} id={t.id} num={p.tracks.indexOf(t) + 1} current={t.id === curId && srcId === p.id} onPlay={() => playList(ids, t.id, src)} />)}</div>
+    <div className="list">{shown.map((t) => <TrackRow key={t.id} id={t.id} num={p.tracks.indexOf(t) + 1} current={t.id === curId && srcId === p.id} onPlay={() => playList(ids, t.id, src)}
+      extra={isMine ? <button className="iconbtn sm" onClick={() => removeFromMine(p.id, t.id)} aria-label="Retirer de la playlist" title="Retirer de la playlist">✕</button> : undefined} />)}</div>
     {shown.length === 0 && <Empty title="Aucun résultat">Essaie un autre mot.</Empty>}
   </div>;
 }
@@ -122,27 +146,73 @@ export function Favorites() {
 
 export function Search({ q }: { q: string }) {
   const playlists = useStore((s) => s.playlists); const curId = useStore((s) => s.queue[s.index]);
+  const mine = useStore((s) => s.mine);
+  const web = canSearchYouTube();
+  const [all, setAll] = useState(false);
   const res = useMemo(() => {
     const words = fold(q).split(/\s+/).filter(Boolean);
     if (!words.length) return { tracks: [] as string[], pls: [] as Playlist[] };
     const seen = new Set<string>(); const tracks: string[] = [];
-    for (const p of playlists) for (const t of p.tracks) {
+    for (const p of [...mine, ...playlists]) for (const t of p.tracks) {
       const h = fold(t.title + ' ' + t.author + ' ' + p.title + ' ' + MOODS[moodOf(t.id)].name);
       if (!seen.has(t.id) && words.every((w) => h.includes(w))) { seen.add(t.id); tracks.push(t.id); }
     }
-    return { tracks, pls: playlists.filter((p) => words.every((w) => fold(p.title).includes(w))) };
-  }, [q, playlists]);
+    return { tracks, pls: [...mine, ...playlists].filter((p) => words.every((w) => fold(p.title).includes(w))) };
+  }, [q, playlists, mine]);
   return <div className="view">
     <div className="search big">
       <Icon n="search" />
-      <input autoFocus value={q} onChange={(e) => setState({ view: { name: 'search', q: e.target.value } })} placeholder="Titre, artiste, ambiance (ex. « rap », « jazz »)…" aria-label="Rechercher dans mes playlists" />
+      <input autoFocus value={q} onChange={(e) => setState({ view: { name: 'search', q: e.target.value } })} placeholder={web ? 'Un titre, un artiste, un album…' : 'Titre, artiste, ambiance (ex. « rap », « jazz »)…'} aria-label="Rechercher" enterKeyHint="search" />
     </div>
-    <p className="soft small" style={{ margin: '8px 4px 18px' }}>La recherche porte sur tes playlists (pas besoin de clé ni de compte).</p>
-    {res.pls.length > 0 && <div className="pl-row">{res.pls.map((p) => <PlaylistCard key={p.id} p={p} />)}</div>}
-    {q && <div className="kicker" style={{ margin: '10px 4px' }}>{res.tracks.length} morceau{res.tracks.length > 1 ? 'x' : ''}</div>}
-    <div className="list">{res.tracks.slice(0, 200).map((id) => <TrackRow key={id} id={id} current={id === curId} onPlay={() => playList(res.tracks, id, { kind: 'search', title: `Recherche « ${q} »` })} />)}</div>
-    {q && !res.tracks.length && <Empty title="Rien trouvé">Aucun morceau de tes playlists ne correspond.</Empty>}
+    {!web && <p className="soft small" style={{ margin: '8px 4px 18px' }}>La recherche porte sur tes playlists. La recherche dans tout YouTube est dans l’app iPhone et l’app PC.</p>}
+    {res.pls.length > 0 && <div className="pl-row" style={{ marginTop: 14 }}>{res.pls.map((p) => <PlaylistCard key={p.id} p={p} />)}</div>}
+    {q && res.tracks.length > 0 && <div className="sec-head"><h2>Dans mes playlists</h2>{web && res.tracks.length > 4 && <button className="linkbtn" onClick={() => setAll(!all)}>{all ? 'Réduire' : `Tout voir (${res.tracks.length})`}</button>}</div>}
+    <div className="list">{res.tracks.slice(0, web && !all ? 4 : 200).map((id) => <TrackRow key={id} id={id} current={id === curId} onPlay={() => playList(res.tracks, id, { kind: 'search', title: `Recherche « ${q} »` })} />)}</div>
+    {web ? <WebSearch q={q} /> : q && !res.tracks.length && <Empty title="Rien trouvé">Aucun morceau de tes playlists ne correspond.</Empty>}
   </div>;
+}
+
+// Recherche dans tout YouTube (apps iPhone et PC)
+function WebSearch({ q }: { q: string }) {
+  const curId = useStore((s) => s.queue[s.index]);
+  const [res, setRes] = useState<{ q: string; ids: string[]; next: string | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(false);
+  const keep = (tracks: Track[]) => setState((s) => ({ web: { ...s.web, ...Object.fromEntries(tracks.map((t) => [t.id, t])) } }));
+  useEffect(() => {
+    const query = q.trim();
+    if (query.length < 2) { setRes(null); setErr(false); return; }
+    let off = false;
+    const timer = setTimeout(async () => {
+      setBusy(true); setErr(false);
+      try {
+        const r = await searchYouTube(query);
+        if (off) return;
+        keep(r.tracks); setRes({ q: query, ids: r.tracks.map((t) => t.id), next: r.next });
+      } catch { if (!off) setErr(true); }
+      finally { if (!off) setBusy(false); }
+    }, 550);
+    return () => { off = true; clearTimeout(timer); };
+  }, [q]);
+  const more = async () => {
+    if (!res?.next || busy) return;
+    setBusy(true);
+    try {
+      const r = await searchYouTube(res.q, res.next);
+      keep(r.tracks);
+      setRes({ ...res, ids: [...res.ids, ...r.tracks.map((t) => t.id).filter((id) => !res.ids.includes(id))], next: r.next });
+    } catch { toast('La recherche YouTube ne répond pas. Réessaie dans un instant.'); }
+    finally { setBusy(false); }
+  };
+  if (!q.trim()) return <Empty title="Toute la musique">Cherche un titre, un artiste ou un album : Écho le trouve sur YouTube.</Empty>;
+  const src = { kind: 'search' as const, title: `Recherche « ${res?.q || q} »` };
+  return <>
+    <div className="sec-head"><h2>Sur YouTube</h2>{busy && <span className="soft small">Recherche…</span>}</div>
+    {err && <Empty title="Pas de réponse">La recherche YouTube ne répond pas. Vérifie ta connexion, puis réessaie.</Empty>}
+    {res && <div className="list">{res.ids.map((id) => <TrackRow key={id} id={id} current={id === curId} onPlay={() => playList(res.ids, id, src)} />)}</div>}
+    {res && !res.ids.length && !busy && <Empty title="Rien trouvé">Essaie avec d’autres mots.</Empty>}
+    {res?.next && res.ids.length > 0 && <div className="row center" style={{ margin: '18px 0' }}><button className="btn ghost" disabled={busy} onClick={more}>{busy ? 'Chargement…' : 'Plus de résultats'}</button></div>}
+  </>;
 }
 
 export function PlayerView({ tab, wide }: { tab?: 'queue' | 'lyrics'; wide: boolean }) {

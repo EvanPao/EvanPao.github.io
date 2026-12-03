@@ -14,6 +14,8 @@ export type State = {
   playlists: Playlist[];
   discover: Playlist[];            // classements YouTube (zone Découvrir)
   keepAwake: boolean;
+  mine: Playlist[];                // playlists créées dans Écho
+  web: Record<string, Track>;      // résultats de la recherche YouTube (non gardés)
   extra: Record<string, Track>;    // morceaux écoutés/aimés venant de Découvrir (gardés s'ils sortent du classement)              // garder l'écran allumé pendant la lecture
   links: string[];                 // identifiants de playlists suivies
   queue: string[]; index: number; base: string[];  // base = ordre d'origine (pour annuler l'aléatoire)
@@ -32,7 +34,7 @@ export type State = {
 };
 
 const LS = 'echo:v1:';
-const persisted: (keyof State)[] = ['links', 'favorites', 'moodOverride', 'blocked', 'history', 'pasted', 'theme', 'keepAwake', 'extra', 'shuffle', 'repeat', 'queue', 'index', 'base', 'source'];
+const persisted: (keyof State)[] = ['links', 'favorites', 'moodOverride', 'blocked', 'history', 'pasted', 'theme', 'keepAwake', 'extra', 'mine', 'shuffle', 'repeat', 'queue', 'index', 'base', 'source'];
 
 function load<T>(k: string, d: T): T {
   try { const v = localStorage.getItem(LS + k); return v ? (JSON.parse(v) as T) : d; } catch { return d; }
@@ -40,7 +42,7 @@ function load<T>(k: string, d: T): T {
 
 let state: State = {
   playlists: load('playlists', []),
-  discover: load('discover', []), keepAwake: load('keepAwake', false), extra: load('extra', {}),
+  discover: load('discover', []), keepAwake: load('keepAwake', false), extra: load('extra', {}), mine: load('mine', []), web: {},
   links: load('links', []),
   queue: load('queue', []), index: load('index', 0), base: load('base', []),
   source: load('source', null),
@@ -74,14 +76,20 @@ export const getTime = () => time;
 
 // ---------- Sélecteurs ----------
 const trackIndex = new Map<string, Track>();
-let indexedFor: [Playlist[], Playlist[]] | null = null;
+let indexedFor: [Playlist[], Playlist[], Playlist[]] | null = null;
 export function trackById(id: string): Track | undefined {
-  if (!indexedFor || indexedFor[0] !== state.playlists || indexedFor[1] !== state.discover) {
+  if (!indexedFor || indexedFor[0] !== state.playlists || indexedFor[1] !== state.discover || indexedFor[2] !== state.mine) {
     trackIndex.clear();
-    for (const p of [...state.playlists, ...state.discover]) for (const t of p.tracks) if (!trackIndex.has(t.id)) trackIndex.set(t.id, t);
-    indexedFor = [state.playlists, state.discover];
+    for (const p of [...state.mine, ...state.playlists, ...state.discover]) for (const t of p.tracks) if (!trackIndex.has(t.id)) trackIndex.set(t.id, t);
+    indexedFor = [state.playlists, state.discover, state.mine];
   }
-  return trackIndex.get(id) || state.extra[id];
+  return trackIndex.get(id) || state.extra[id] || state.web[id];
+}
+// morceaux venus de la recherche YouTube : gardés dès qu'on les écoute, les aime ou les range
+export function remember(ids: string[]) {
+  const add: Record<string, Track> = {};
+  for (const id of ids) { const t = state.web[id]; if (t && !state.extra[id] && !trackIndex.has(id)) add[id] = t; }
+  if (Object.keys(add).length) setState({ extra: { ...state.extra, ...add } });
 }
 export function moodOf(id: string | undefined): Mood {
   if (!id) return 'pop';

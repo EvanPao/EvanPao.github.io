@@ -135,6 +135,7 @@ main.solo { padding: 0 48px 48px; }
 .view { padding-top: 8px; }
 .hello { font-size: clamp(46px, 6.2vw, 86px); line-height: .98; letter-spacing: -.02em; margin: 12px 0 0; text-wrap: balance; }
 .title { font-size: clamp(42px, 5vw, 64px); line-height: 1; letter-spacing: -.02em; margin: 6px 0 22px; overflow-wrap: anywhere; }
+.title.rename { width: 100%; background: transparent; border: none; border-bottom: 2px solid var(--a); color: inherit; font-family: inherit; padding: 0; outline: none; }
 .sec-head { display: flex; justify-content: space-between; align-items: baseline; margin: 44px 0 4px; }
 .sec-head h2, .card h2 { font-size: 16px; font-weight: 500; }
 .pl-row { display: flex; gap: 24px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 4px 4px 14px; margin: 0 -4px; scrollbar-width: thin; }
@@ -172,6 +173,8 @@ main.solo { padding: 0 48px 48px; }
 .menu { position: absolute; right: 0; top: 40px; z-index: 50; width: 250px; padding: 6px; border-radius: 18px; background: var(--solid); }
 .menu > button, .menu > a { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 12px; border-radius: 12px; font-size: 14.5px; text-align: left; }
 .menu > button:hover, .menu > a:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.menu-new { display: flex; gap: 6px; align-items: center; padding: 6px 4px 4px 8px; }
+.menu-new input { flex: 1; min-width: 0; font: inherit; font-size: 14.5px; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line, rgba(127,127,127,.25)); background: transparent; color: inherit; }
 .moodpick { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; }
 .view .moodpick { padding: 12px 0 0; }
 

@@ -3,7 +3,7 @@ import { Icon } from './Icons';
 import { getState, go, isBlocked, moodOf, setState, toast, trackById, useStore, useTime, type Track } from '../lib/store';
 import { MOODS, MOOD_KEYS, type Mood } from '../lib/moods';
 import { channelName, fmtTime, thumb } from '../lib/clean';
-import { addToQueue, cycleRepeat, next, playNext, prev, seek, toggle, toggleFavorite, toggleShuffle } from '../lib/player';
+import { addToMine, addToQueue, createMine, cycleRepeat, next, playNext, prev, seek, toggle, toggleFavorite, toggleShuffle } from '../lib/player';
 
 export const moodVars = (m: Mood) => ({ '--a': MOODS[m].a, '--b': MOODS[m].b }) as CSSProperties;
 
@@ -83,16 +83,26 @@ export function MoodPicker({ id, onDone }: { id: string; onDone: () => void }) {
 
 function Menu({ t, onClose }: { t: Track; onClose: () => void }) {
   const [moods, setMoods] = useState(false);
+  const [lists, setLists] = useState(false);
+  const [newName, setNewName] = useState('');
+  const mine = useStore((s) => s.mine);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const h = (e: Event) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
     setTimeout(() => document.addEventListener('pointerdown', h)); return () => document.removeEventListener('pointerdown', h);
   }, [onClose]);
   return <div className="menu glass" ref={ref} role="menu">
-    {moods ? <MoodPicker id={t.id} onDone={onClose} /> : <>
+    {moods ? <MoodPicker id={t.id} onDone={onClose} /> : lists ? <>
+      {mine.map((p) => <button key={p.id} role="menuitem" onClick={() => { addToMine(p.id, t.id); onClose(); }}><Icon n="disc" size={18} />{p.title}</button>)}
+      <form className="menu-new" onSubmit={(e) => { e.preventDefault(); const name = newName.trim() || 'Ma playlist'; createMine(name, t.id); toast(`Playlist « ${name} » créée.`); onClose(); }}>
+        <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Nouvelle playlist…" aria-label="Nom de la nouvelle playlist" autoFocus={!mine.length} />
+        <button className="iconbtn sm" type="submit" aria-label="Créer"><Icon n="plus" size={18} /></button>
+      </form>
+    </> : <>
       <button role="menuitem" onClick={() => { playNext(t.id); onClose(); }}><Icon n="play" size={18} />Lire ensuite</button>
       <button role="menuitem" onClick={() => { addToQueue(t.id); onClose(); }}><Icon n="queue" size={18} />Ajouter à la file</button>
       <button role="menuitem" onClick={() => { toggleFavorite(t.id); onClose(); }}><Icon n="heartO" size={18} />{getState().favorites.includes(t.id) ? 'Retirer des favoris' : 'Ajouter aux favoris'}</button>
+      <button role="menuitem" onClick={() => setLists(true)}><Icon n="plus" size={18} />Ajouter à une playlist…</button>
       <button role="menuitem" onClick={() => setMoods(true)}><span className="mdot" style={moodVars(moodOf(t.id))} />Changer l’ambiance</button>
       <a role="menuitem" href={`https://www.youtube.com/watch?v=${t.id}`} target="_blank" rel="noreferrer"><Icon n="ext" size={18} />Ouvrir sur YouTube</a>
     </>}
