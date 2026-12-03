@@ -572,7 +572,7 @@ main > .view { animation: enter .3s cubic-bezier(.2, .8, .2, 1); }
 .app.narrow .playerview .yt-slot.cover { width: 84%; }
 .app.narrow .pv-center .deck-vinyl { width: 70%; transform: translate(-50%, 34%); transition: transform .7s cubic-bezier(.2,.9,.25,1.15); }
 .app.narrow.playing .pv-center .deck-vinyl { transform: translate(-50%, 0); }
-.pv-vinyl { transition: transform .8s cubic-bezier(.2,.9,.25,1.1), opacity .6s; transform: translateX(14%); }
+.pv-vinyl { transition: transform .8s cubic-bezier(.2,.9,.25,1.1), opacity .6s; transform: translateX(-8%); }
 .playing .pv-vinyl { transform: none; }
 
 /* Transition mini-lecteur → lecteur : la pochette grandit */
@@ -702,3 +702,22 @@ main > .view { animation: enter .3s cubic-bezier(.2, .8, .2, 1); }
 .paste-code input { flex: 1; min-width: 0; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: 14px; }
 .kbd-list { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; align-items: center; font-size: 14.5px; }
 .kbd-list kbd { font: 600 12.5px/1 inherit; padding: 6px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); white-space: nowrap; justify-self: start; }
+
+/* ================= App PC : plus léger, plus fluide ================= */
+/* Pas de barres de défilement visibles */
+html.pc, html.pc * { scrollbar-width: none; }
+html.pc ::-webkit-scrollbar { width: 0; height: 0; display: none; }
+/* Les surfaces « verre » deviennent des surfaces pleines légèrement teintées : même look, sans flou recalculé à chaque image */
+html.pc .glass, html.pc .bottomnav, html.pc .toast, html.pc .topnav, html.pc .mood-badge { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+html.pc .app.night { --card: color-mix(in srgb, var(--a) 4%, #17151b); --cardline: rgba(255,255,255,.07); }
+html.pc .app.day { --card: color-mix(in srgb, var(--a) 3%, #ffffff); --cardline: rgba(20,18,24,.06); }
+/* Fond coloré : les dégradés sont déjà doux, inutile de les flouter */
+html.pc .mesh { filter: none; inset: -20%; }
+html.pc .mesh { background: radial-gradient(48% 52% at 10% 4%, color-mix(in srgb, var(--a) 34%, transparent), transparent 72%),
+  radial-gradient(42% 50% at 92% 10%, color-mix(in srgb, var(--tc) 30%, transparent), transparent 72%),
+  radial-gradient(55% 60% at 60% 110%, color-mix(in srgb, var(--b) 22%, transparent), transparent 72%); }
+html.pc .grain { display: none; }
+/* Pochettes floutées : image légère, floutée une seule fois */
+html.pc .pv-backdrop, html.pc .pl-hero-bg { filter: blur(40px) saturate(1.4); contain: strict; will-change: transform; }
+/* Les couleurs ne « glissent » plus d'un son à l'autre (ça recalculait toute la page pendant 1,4 s) */
+html.pc .app { transition: none; }

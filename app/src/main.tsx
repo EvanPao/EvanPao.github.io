@@ -10,6 +10,9 @@ function Root() {
   return locked ? <Lock onOpen={() => setLocked(false)} /> : <App />;
 }
 
+// App PC : affichage allégé (pas de flou en temps réel, plus fluide et sans écran noir sous Windows)
+if ((window as unknown as { echo?: { pc?: boolean } }).echo?.pc) document.documentElement.classList.add('pc');
+
 createRoot(document.getElementById('root')!).render(<Root />);
 
 // Retour dans l'app après un moment : si une nouvelle version d'Écho est en ligne, on la charge
@@ -17,7 +20,8 @@ createRoot(document.getElementById('root')!).render(<Root />);
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden) { hiddenAt = Date.now(); return; }
-  if (!hiddenAt || Date.now() - hiddenAt < 3 * 60e3 || getState().playing || import.meta.env.DEV) return;
+  const pc = document.documentElement.classList.contains('pc'); // PC : seulement après une longue absence
+  if (!hiddenAt || Date.now() - hiddenAt < (pc ? 45 : 3) * 60e3 || getState().playing || import.meta.env.DEV) return;
   try {
     const html = await (await fetch('/', { cache: 'no-store' })).text();
     const live = html.match(/assets\/index-[\w-]+\.js/)?.[0];

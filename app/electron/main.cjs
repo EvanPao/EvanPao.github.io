@@ -14,6 +14,10 @@ const REPO = 'EvanPao/EvanPao.github.io';
 const EXE = process.env.PORTABLE_EXECUTABLE_FILE || '';
 const IC = (n) => nativeImage.createFromPath(path.join(__dirname, 'icons', n + '.png'));
 app.setAppUserModelId('app.echo.player');
+// Écran noir quand la fenêtre revient (réduite, cachée près de l'horloge, derrière une autre) : bug connu de Chromium sous Windows
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-background-timer-throttling');
 // liens echo://sync#… (code de synchronisation envoyé depuis l'iPhone)
 if (process.platform === 'win32') { try { if (EXE) app.setAsDefaultProtocolClient('echo', EXE, []); else app.setAsDefaultProtocolClient('echo'); } catch { /* */ } }
 const syncFrom = (argv) => (argv || []).find((a) => /^echo:\/\/sync/i.test(a));
@@ -33,7 +37,7 @@ async function createWindow() {
   const { port } = await start({ dir: path.join(__dirname, '..', 'dist'), port: 4321 });
   win = new BrowserWindow({
     width: 1440, height: 920, minWidth: 380, minHeight: 600,
-    title: 'Écho', backgroundColor: '#0b0a0e', autoHideMenuBar: true,
+    title: 'Écho', backgroundColor: '#0b0a0e', autoHideMenuBar: true, show: false,
     icon: nativeImage.createFromPath(ICON),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, backgroundThrottling: false },
   });
@@ -49,7 +53,13 @@ async function createWindow() {
     if (isMain && !fellBack && url.startsWith(ONLINE) && code !== -3) { fellBack = true; win.loadURL(LOCAL); }
   });
   win.webContents.on('did-finish-load', () => { if (pendingLink) { const l = pendingLink; pendingLink = null; setTimeout(() => deliverLink(l), 1500); } thumbbar(); });
+  // la fenêtre s'affiche quand la page est prête (plus de grand écran noir au démarrage)
+  let shown = false; const reveal = () => { if (!shown && win) { shown = true; win.show(); } };
+  win.once('ready-to-show', reveal); setTimeout(reveal, 6000);
+  // connexion trop lente : on ouvre la copie intégrée plutôt que d'attendre
+  const slow = setTimeout(() => { if (!fellBack && !shown) { fellBack = true; win.loadURL(LOCAL); } }, 8000);
   try { await win.loadURL(ONLINE); } catch { if (!fellBack) { fellBack = true; await win.loadURL(LOCAL); } }
+  clearTimeout(slow);
   const send = (a) => win && win.webContents.send('echo-media', a);
   // Fermer la fenêtre ne quitte pas Écho : la musique continue, l'app reste près de l'horloge (zone de notification).
   const show = () => { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); };
