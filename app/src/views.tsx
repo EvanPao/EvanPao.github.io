@@ -61,9 +61,15 @@ function DeleteMine({ p }: { p: Playlist }) {
   </button>;
 }
 
-function PlaylistCard({ p, w }: { p: Playlist; w?: number }) {
+function PlaylistCard({ p, w, sleeve }: { p: Playlist; w?: number; sleeve?: boolean }) {
   const m = playlistMood(p); const cover = coverOf(p);
   const live = useStore((s) => s.source?.id === p.id && s.playing); // le vinyle sort seulement pour la playlist en cours
+  // accueil : le disque dépasse de sa pochette, comme un vinyle à moitié sorti ; il sort davantage et tourne pendant la lecture
+  if (sleeve) return <button className={'pl sleeve' + (live ? ' live' : '')} style={{ ...moodVars(m), width: w }} onClick={() => go({ name: 'playlist', id: p.id })}>
+    <div className="sleeve-zone"><Vinyl size={0} spin={live} />{cover ? <Thumb id={cover} q="hqdefault" /> : <div className="thumb ph" />}</div>
+    <b className="serif">{p.title}</b>
+    <small>{p.error === 'private' ? 'Privée ou introuvable' : `${p.tracks.length} titre${p.tracks.length > 1 ? 's' : ''}`}{live ? ' · en lecture' : ''}</small>
+  </button>;
   return <button className={'pl' + (live ? ' live' : '')} style={{ ...moodVars(m), width: w }} onClick={() => go({ name: 'playlist', id: p.id })}>
     <div className="pl-zone">{live && <Vinyl size={0} spin />}{cover ? <Thumb id={cover} q="hqdefault" /> : <div className="thumb ph" />}</div>
     <b className="serif">{p.title}</b>
@@ -98,9 +104,9 @@ export function Home() {
   }, [mood]);
   return <div className="view home">
     <div className="kicker">{dateLabel()}</div>
-    <h1 className="hello serif">{greeting()}.<br />{accent(hello)}</h1>
+    <h1 className="hello serif"><span className="hello-1">{greeting()}.</span><span className="hello-2">{accent(hello)}</span></h1>
     <div className="sec-head"><h2>Mes playlists</h2><button className="linkbtn" onClick={() => go({ name: 'playlists' })}>Gérer</button></div>
-    {playlists.length ? <div className="pl-row">{ordered.map((p) => <PlaylistCard key={p.id} p={p} />)}</div>
+    {playlists.length ? <div className="pl-row">{ordered.map((p) => <PlaylistCard key={p.id} p={p} sleeve />)}</div>
       : <Empty title="Chargement des playlists…">Première ouverture : Écho lit tes playlists avec le lecteur YouTube.</Empty>}
     <SafariTip />
     <BackupHint />
