@@ -180,7 +180,20 @@ async function createWindow() {
       frame: false, transparent: true, resizable: false, maximizable: false, fullscreenable: false, alwaysOnTop: true, skipTaskbar: true, show: false,
       title: 'Écho', icon: nativeImage.createFromPath(ICON),
       webPreferences: { preload: path.join(__dirname, 'mini-preload.cjs'), contextIsolation: true, sandbox: true } });
-    mini.setAlwaysOnTop(true, 'floating');
+    // reste au-dessus de tout, même d'un jeu ou d'une vidéo en plein écran (sauf plein écran « exclusif » de certains jeux)
+    const top = () => { try { mini.setAlwaysOnTop(true, 'screen-saver'); } catch { /* */ } };
+    top(); try { mini.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true }); } catch { /* */ }
+    // il ne disparaît que si tu le fermes : réduit (Win+D, « Afficher le bureau ») ou caché, il revient tout seul
+    mini.on('minimize', () => setTimeout(() => { if (mini && !mini.isDestroyed()) { mini.restore(); mini.showInactive(); top(); } }, 50));
+    mini.on('hide', () => setTimeout(() => { if (mini && !mini.isDestroyed() && !mini.isVisible()) { mini.showInactive(); top(); } }, 50));
+    // un jeu qui passe en plein écran peut se mettre devant : on reprend la première place régulièrement
+    const keep = setInterval(() => {
+      if (!mini || mini.isDestroyed()) { clearInterval(keep); return; }
+      if (mini.isMinimized()) mini.restore();
+      if (!mini.isVisible()) mini.showInactive();
+      if (!mini.isFocused()) { top(); try { mini.moveTop(); } catch { /* */ } }
+    }, 1500);
+    mini.on('closed', () => clearInterval(keep));
     mini.loadFile(path.join(__dirname, 'mini.html'));
     mini.once('ready-to-show', () => { mini.showInactive(); mini.webContents.send('mini-state', now); mini.webContents.send('mini-vol', vol); });
     mini.on('moved', () => { try { const [x, y] = mini.getPosition(); fs.writeFileSync(miniFile, JSON.stringify({ x, y })); } catch { /* */ } });
