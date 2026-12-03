@@ -34,12 +34,13 @@ export async function mountPlayer(el: HTMLElement) {
   player = new YT.Player(target, { ...opts,
     events: {
       onReady: () => {
-        setState({ ready: true });
-        if (pendingId) { const id = pendingId; pendingId = null; player.loadVideoById(id); }
+        setState({ ready: true }); applyVolume();
+        if (pendingId) { const id = pendingId; pendingId = null; player.loadVideoById(id); armWatch(id); }
       },
       onStateChange: (e: any) => {
         const st = e.data;
-        if (st === 1) { setState({ playing: true }); logStart(); }
+        if (st === 1) { setState({ playing: true }); logStart(); retried = ''; }
+        if (st === 2 && wantPlay && Date.now() - wantPlay > 1500) { wantPlay = 0; clearTimeout(watch); } // vraie pause
         if (st === 2 || st === 0 || st === -1 || st === 5) setState({ playing: false });
         if (st === 0) onEnded();
       },
@@ -68,16 +69,51 @@ export function savedPos(): { i: string; t: number; d?: number } | null {
   try { return JSON.parse(localStorage.getItem('echo:v1:pos') || 'null'); } catch { return null; }
 }
 
+// Erreurs du lecteur : 100/101/150 = vidéo refusée hors YouTube ou supprimée (on la saute et on s'en souvient) ;
+// 2/5 = erreur passagère (souvent quand on change de son très vite) : on réessaie une fois, sans jamais la marquer illisible.
+let retried = '';
 function onError(code: number) {
   const id = getState().queue[getState().index];
-  if (code === 101 || code === 150 || code === 100 || code === 2 || code === 5) {
-    if (id) setState((s) => ({ blocked: { ...s.blocked, [id]: Date.now() } }));
-    const t = id ? trackById(id) : undefined;
+  if (!id) return;
+  if (code === 2 || code === 5) {
+    if (retried !== id) { retried = id; setTimeout(() => { if (getState().queue[getState().index] === id) player?.loadVideoById?.(id); }, 700); return; }
+    setTimeout(() => { if (getState().queue[getState().index] === id) next(true); }, 400);
+    return;
+  }
+  if (code === 101 || code === 150 || code === 100) {
+    setState((s) => ({ blocked: { ...s.blocked, [id]: Date.now() } }));
+    const t = trackById(id);
     toast(`« ${t?.title ?? 'Ce morceau'} » ne peut être lu que sur YouTube. Morceau suivant.`);
-    setTimeout(() => next(true), 600);
+    setTimeout(() => { if (getState().queue[getState().index] === id) next(true); }, 600);
   }
 }
 
+// Chargement : quand on enchaîne vite (suivant, suivant…), seul le dernier son demandé est chargé.
+let loadTimer: number | undefined; let lastLoad = 0; let wantPlay = 0; let watch: number | undefined;
+function loadNow(id: string) {
+  clearTimeout(loadTimer);
+  const go = () => {
+    if (getState().queue[getState().index] !== id) return;
+    lastLoad = Date.now();
+    if (player?.loadVideoById && getState().ready) { player.loadVideoById(id); armWatch(id); } else pendingId = id;
+  };
+  // un clic isolé charge tout de suite (indispensable sur iPhone) ; une rafale n'envoie que le dernier
+  if (Date.now() - lastLoad > 450) go(); else { lastLoad = Date.now(); loadTimer = window.setTimeout(go, 220); }
+}
+// Filet de sécurité : si le son ne démarre pas, on relance (lecture, puis rechargement à l'endroit où il en était)
+function armWatch(id: string) {
+  wantPlay = Date.now(); clearTimeout(watch);
+  const check = (n: number) => {
+    watch = window.setTimeout(() => {
+      if (!wantPlay || getState().queue[getState().index] !== id || !player?.getPlayerState) return;
+      const st = player.getPlayerState();
+      if (st === 1) return; // ça joue
+      if (n === 0) { player.playVideo(); check(1); }
+      else if (n === 1) { const t = player.getCurrentTime?.() || 0; player.loadVideoById({ videoId: id, startSeconds: t }); check(2); }
+    }, n === 0 ? 4000 : 6000);
+  };
+  check(0);
+}
 function onEnded() {
   const s = getState();
   if (s.repeat === 'one') { player?.seekTo(0, true); player?.playVideo(); return; }
@@ -105,7 +141,8 @@ function loadIndex(i: number) {
   flushLog(); loads++;
   setState((st) => ({ index: i, history: [id, ...st.history.filter((h) => h !== id)].slice(0, 40) }));
   setTime(0, 0);
-  if (player?.loadVideoById && getState().ready) player.loadVideoById(id); else pendingId = id;
+  retried = '';
+  loadNow(id);
   // dernier morceau de la file : on prépare la suite à l'avance (pas de blanc, même téléphone verrouillé)
   if (getState().radio && getState().repeat !== 'one' && atEnd()) setTimeout(() => { if (atEnd()) extendWithRadio(); }, 4000);
 }
@@ -184,14 +221,22 @@ export function prev() {
   const i = step(getState().index, -1, false); if (i !== null) loadIndex(i);
 }
 export function toggle() {
-  if (!player?.getPlayerState) return;
+  const id = getState().queue[getState().index];
+  if (!player?.getPlayerState) { if (id) pendingId = id; return; }
   const st = player.getPlayerState();
-  if (st === 1 || st === 3) player.pauseVideo();
-  else if (st === 5 || st === -1 || st === 0) { const id = getState().queue[getState().index]; if (id) player.loadVideoById(id); }
+  if (st === 1 || (st === 3 && getState().playing)) { wantPlay = 0; clearTimeout(watch); player.pauseVideo(); setState({ playing: false }); return; }
+  if (!id) return;
+  if (st === 5 || st === -1 || st === 0) { const t = st === 0 ? 0 : player.getCurrentTime?.() || 0; player.loadVideoById({ videoId: id, startSeconds: t }); }
   else player.playVideo();
+  armWatch(id);
 }
 export function seek(sec: number) { player?.seekTo?.(sec, true); setTime(sec, player?.getDuration?.() || 0); }
-export function setVolume(v: number) { player?.setVolume?.(v); }
+function applyVolume() {
+  const s = getState(); if (!player?.setVolume) return;
+  player.setVolume(s.volume); if (s.muted || s.volume === 0) player.mute?.(); else player.unMute?.();
+}
+export function setVolume(v: number) { setState({ volume: Math.max(0, Math.min(100, Math.round(v))), muted: false }); applyVolume(); }
+export function toggleMute() { setState((s) => ({ muted: !s.muted })); applyVolume(); }
 
 function shuffled<T>(a: T[]): T[] { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; }
 

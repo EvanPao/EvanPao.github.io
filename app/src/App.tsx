@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { haptic, morph } from './lib/feel';
 import { History, RecapView, playDailyMix } from './views3';
 import { Icon, type IconName } from './components/Icons';
-import { FloatPlayer, PlayerHost, PlayerSlot } from './components/PlayerHost';
-import { Controls, MoodChip, NowInfo, Progress, ThemeToggle, Thumb, Vinyl, Wordmark } from './components/ui';
+import { FloatPlayer, PlayerHost } from './components/PlayerHost';
+import { DeskTop, Palette, PlayBar, Sidebar } from './components/Desk';
+import { Progress, ThemeToggle, Thumb, Wordmark } from './components/ui';
 import { Discover, Favorites, Home, PhoneView, PlayerView, PlaylistView, Playlists, Search } from './views';
 import { ScanCard, requestScan } from './scan';
 import { getState, go, moodOf, setState, trackById, useStore, type Playlist } from './lib/store';
@@ -19,12 +20,15 @@ import { closePlayer, toast } from './lib/store';
 import { canSearchYouTube } from './lib/yt';
 import { THEMES, type ThemeKey } from './lib/themes';
 
-function useWide() {
-  const q = '(min-width: 1000px)';
+function useMQ(q: string) {
   const [w, setW] = useState(() => matchMedia(q).matches);
-  useEffect(() => { const m = matchMedia(q); const f = () => setW(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
+  useEffect(() => { const m = matchMedia(q); const f = () => setW(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, [q]);
   return w;
 }
+// app PC : la mise en page ordinateur reste jusqu'à une demi-fenêtre (~700 px) ; site : à partir de 1000 px
+const PCAPP = !!(window as unknown as { echo?: { pc?: boolean } }).echo?.pc;
+const TITLEBAR = !!(window as unknown as { echo?: { titlebar?: boolean } }).echo?.titlebar;
+function useWide() { return useMQ(PCAPP ? '(min-width: 700px)' : '(min-width: 1000px)'); }
 function useNight() {
   const pref = useStore((s) => s.theme);
   const [sys, setSys] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
@@ -34,6 +38,8 @@ function useNight() {
 
 // Démarrage : playlists fournies avec l'app (public/playlists.json) + mise à jour si besoin
 async function boot() {
+  // les erreurs passagères (son changé très vite) ne marquent plus un morceau illisible : on efface l'ancienne liste une fois
+  try { if (!localStorage.getItem('echo:v1:blockedReset')) { setState({ blocked: {} }); localStorage.setItem('echo:v1:blockedReset', '1'); } } catch { /* */ }
   try {
     const r = await fetch('/playlists.json', { cache: 'no-cache' });
     const bundled: Playlist[] = r.ok ? await r.json() : [];
@@ -87,22 +93,6 @@ function TopNav({ wide }: { wide: boolean }) {
     <button className={'iconbtn ghost' + (view.name === 'settings' ? ' on' : '')} onClick={() => go({ name: 'settings' })} aria-label="Réglages"><Icon n="gear" size={20} /></button>
     {wide && <ThemeToggle />}
   </header>;
-}
-
-function Platine() {
-  const id = useStore((s) => s.queue[s.index]); const source = useStore((s) => s.source);
-  const override = useStore((s) => (id ? s.moodOverride[id] : undefined));
-  return <aside className="platine glass">
-    <div className="pl-top"><span className="kicker">Sur la platine{source ? ` · ${source.title}` : ''}</span>{id && <MoodChip mood={moodOf(id)} auto={!override} onClick={() => go({ name: 'player' })} />}</div>
-    <div className="deck"><div className="deck-vinyl"><Vinyl size={0} /></div><PlayerSlot /></div>
-    <NowInfo />
-    <Progress />
-    <Controls />
-    <div className="row center" style={{ marginTop: 14 }}>
-      <button className="btn ghost sm" onClick={() => go({ name: 'player', tab: 'lyrics' })}><Icon n="mic" size={17} />Paroles</button>
-      <button className="btn ghost sm" onClick={() => go({ name: 'player', tab: 'queue' })}><Icon n="queue" size={17} />File d’attente</button>
-    </div>
-  </aside>;
 }
 
 function Dock() {
@@ -167,6 +157,8 @@ function Toast() {
 
 export default function App() {
   const wide = useWide(); const night = useNight();
+  const slim = useMQ('(max-width: 1099px)') && wide; // demi-écran : menu réduit aux icônes
+  const [pal0, setPalette] = useState(false);
   const view = useStore((s) => s.view);
   const id = useStore((s) => s.queue[s.index]);
   useStore((s) => s.moodOverride); // re-rendu quand une ambiance change
@@ -206,6 +198,7 @@ export default function App() {
   }, [id]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
+      if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); setPalette((x) => !x); return; }
       const tag = (e.target as HTMLElement).tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (e.code === 'Space') { e.preventDefault(); toggle(); }
@@ -230,6 +223,7 @@ export default function App() {
   useEffect(() => {
     const bg = night ? th.night || '#0b0a0e' : th.paper || '#f8f6f3';
     document.documentElement.style.background = bg;
+    (window as unknown as { echo?: { setTitlebar?: (c: string, s: string) => void } }).echo?.setTitlebar?.(/^#[0-9a-f]{6}$/i.test(bg) ? bg : night ? '#0b0a0e' : '#f8f6f3', night ? '#f3efe9' : '#1a171f');
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', bg);
   }, [night, th]);
   const isPlayer = view.name === 'player' || view.name === 'car';
@@ -274,16 +268,26 @@ export default function App() {
     case 'car': main = <CarView />; break;
     case 'history': main = <History />; break;
     case 'recap': main = <RecapView key={view.month} month={view.month} />; break;
-    case 'player': main = <PlayerView tab={view.tab ?? (wide ? 'queue' : undefined)} wide={wide} />; break;
+    case 'player': main = <PlayerView tab={view.tab ?? (wide ? 'lyrics' : undefined)} wide={wide} />; break;
   }
-  return <div className={`app ${night ? 'night' : 'day'} ${wide ? 'wide' : 'narrow'} ${isPlayer ? 'is-player' : ''} t-${pal}${!th.a ? ` m-${m || 'pop'}` : ''}${playing ? ' playing' : ''}`} style={style}>
+  const desk = wide && view.name !== 'car';
+  return <div className={`app ${night ? 'night' : 'day'} ${wide ? 'wide' : 'narrow'}${desk ? ' desk' : ''}${slim ? ' slim' : ''}${TITLEBAR ? ' has-tb' : ''} ${isPlayer ? 'is-player' : ''} t-${pal}${!th.a ? ` m-${m || 'pop'}` : ''}${playing ? ' playing' : ''}`} style={style}>
     <div className="mesh" /><div className="grain" />
+    {TITLEBAR && <div className="titlebar" aria-hidden="true"><span>Écho</span></div>}
     <div className="layer">
-      {!(isPlayer && !wide) && view.name !== 'car' && <TopNav wide={wide} />}
-      {wide && !isPlayer ? <div className="shell"><main>{main}</main><Platine /></div> : <main className="solo">{main}</main>}
-      {!wide && !isPlayer && <div className="bottom">{id && <Dock />}<BottomNav /></div>}
-      {!wide && !isPlayer && id && <FloatPlayer onOpen={() => go({ name: 'player' })} />}
+      {desk ? <>
+        <Sidebar />
+        <main className="desk-main">{view.name !== 'player' && <DeskTop onPalette={() => setPalette(true)} />}{main}</main>
+        <PlayBar />
+        {view.name !== 'player' && id && <FloatPlayer onOpen={() => go({ name: 'player' })} />}
+      </> : <>
+        {!isPlayer && <TopNav wide={false} />}
+        <main className="solo">{main}</main>
+        {!isPlayer && <div className="bottom">{id && <Dock />}<BottomNav /></div>}
+        {!isPlayer && id && <FloatPlayer onOpen={() => go({ name: 'player' })} />}
+      </>}
     </div>
+    {pal0 && <Palette onClose={() => setPalette(false)} />}
     <PlayerHost />
     <ScanCard />
     <Toast />

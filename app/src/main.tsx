@@ -11,7 +11,12 @@ function Root() {
 }
 
 // App PC : affichage allégé (pas de flou en temps réel, plus fluide et sans écran noir sous Windows)
-if ((window as unknown as { echo?: { pc?: boolean } }).echo?.pc) document.documentElement.classList.add('pc');
+if ((window as unknown as { echo?: { pc?: boolean } }).echo?.pc) {
+  document.documentElement.classList.add('pc');
+  // clic roulette (bouton du milieu) : rien (pas de défilement automatique ni d'ouverture de fenêtre)
+  const stop = (e: MouseEvent) => { if (e.button === 1) { e.preventDefault(); e.stopPropagation(); } };
+  addEventListener('mousedown', stop, true); addEventListener('auxclick', stop, true);
+}
 
 createRoot(document.getElementById('root')!).render(<Root />);
 

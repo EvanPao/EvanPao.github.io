@@ -17,6 +17,9 @@ app.setAppUserModelId('app.echo.player');
 // Écran noir quand la fenêtre revient (réduite, cachée près de l'horloge, derrière une autre) : bug connu de Chromium sous Windows
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
+// Grands écrans noirs sous Windows (changement de page, fenêtre qui revient) : vient de l'accélération graphique d'Electron
+// avec certains pilotes. Écho est une appli légère : l'affichage par le processeur est stable et suffit largement.
+app.disableHardwareAcceleration();
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 // liens echo://sync#… (code de synchronisation envoyé depuis l'iPhone)
 if (process.platform === 'win32') { try { if (EXE) app.setAsDefaultProtocolClient('echo', EXE, []); else app.setAsDefaultProtocolClient('echo'); } catch { /* */ } }
@@ -28,7 +31,7 @@ function deliverLink(url) {
   win.webContents.executeJavaScript(`(function (h) { if (window.__echoImport) window.__echoImport(h); else window.__echoPendingImport = h; })(${JSON.stringify(h)})`).catch(() => {});
 }
 const ONLINE = 'https://evanpao.github.io/';
-const ICON = path.join(__dirname, '..', 'dist', 'icons', 'icon-512.png');
+const ICON = path.join(__dirname, '..', 'dist', 'icons', 'icon-pc.png');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 app.on('second-instance', (_e, argv) => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } const l = syncFrom(argv); if (l) deliverLink(l); });
@@ -38,6 +41,7 @@ async function createWindow() {
   win = new BrowserWindow({
     width: 1440, height: 920, minWidth: 380, minHeight: 600,
     title: 'Écho', backgroundColor: '#0b0a0e', autoHideMenuBar: true, show: false,
+    ...(process.platform === 'win32' ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#0b0a0e', symbolColor: '#f3efe9', height: 36 } } : {}),
     icon: nativeImage.createFromPath(ICON),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, backgroundThrottling: false },
   });
@@ -47,6 +51,15 @@ async function createWindow() {
   const LOCAL = `http://localhost:${port}/`;
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(LOCAL) && !url.startsWith(ONLINE)) { e.preventDefault(); shell.openExternal(url); } });
   win.on('page-title-updated', (e) => e.preventDefault());
+  // page plantée ou figée : on la recharge tout de suite au lieu de laisser un écran noir
+  win.webContents.on('render-process-gone', (_e, d) => { if (d.reason !== 'clean-exit' && win) setTimeout(() => win && win.webContents.reload(), 300); });
+  let hang = null;
+  win.on('unresponsive', () => { clearTimeout(hang); hang = setTimeout(() => win && win.webContents.forcefullyCrashRenderer(), 8000); });
+  win.on('responsive', () => clearTimeout(hang));
+  // clic sur la roulette (bouton du milieu) : pas de défilement automatique ni de nouvelle fenêtre
+  win.webContents.on('did-finish-load', () => win.webContents.executeJavaScript(`(() => { if (window.__echoMid) return; window.__echoMid = 1;
+    const stop = (e) => { if (e.button === 1) { e.preventDefault(); e.stopPropagation(); } };
+    addEventListener('mousedown', stop, true); addEventListener('auxclick', stop, true); })()`).catch(() => {}));
   // version en ligne d'abord (mises à jour automatiques), copie locale si pas d'Internet
   let fellBack = false;
   win.webContents.on('did-fail-load', (_e, code, _d, url, isMain) => {
@@ -122,6 +135,11 @@ async function createWindow() {
   ipcMain.on('echo-pref', (_e, k, v) => { if (k === 'notify') prefs.notify = !!v; });
   ipcMain.removeAllListeners('echo-version');
   ipcMain.on('echo-version', (e) => { e.returnValue = app.getVersion(); });
+  ipcMain.removeAllListeners('echo-titlebar');
+  ipcMain.on('echo-titlebar', (_e, color, symbol) => {
+    if (process.platform !== 'win32' || !win || !/^#[0-9a-f]{6}$/i.test(color) || !/^#[0-9a-f]{6}$/i.test(symbol)) return;
+    try { win.setTitleBarOverlay({ color, symbolColor: symbol, height: 36 }); } catch { /* */ }
+  });
   ipcMain.removeAllListeners('echo-restart');
   ipcMain.on('echo-restart', () => { if (update?.ready) applyUpdate(true); });
 

@@ -1,7 +1,7 @@
 {
   "name": "echo",
   "private": true,
-  "version": "1.1.1",
+  "version": "1.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -27,6 +27,7 @@
     "electron-builder": "^26.18.0",
     "oxlint": "^1.94.0",
     "qrcode": "^1.5.4",
+    "rcedit": "^4.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "~7.0.2",
@@ -50,7 +51,7 @@
       "buildResources": "build"
     },
     "win": {
-      "icon": "build/icon.png",
+      "icon": "build/icon.ico",
       "signAndEditExecutable": false
     },
     "portable": {
@@ -64,7 +65,8 @@
     "linux": {
       "icon": "build/icon.png",
       "category": "Audio"
-    }
+    },
+    "afterPack": "build/after-pack.cjs"
   },
   "dependencies": {
     "jsqr": "^1.4.0"

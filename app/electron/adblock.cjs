@@ -5,24 +5,28 @@ const { session } = require('electron');
 
 const BLOCK = [
   '*://*.doubleclick.net/*', '*://*.googlesyndication.com/*', '*://*.googleadservices.com/*', '*://*.adservice.google.com/*',
-  '*://*.youtube.com/pagead/*', '*://*.youtube.com/api/stats/ads*', '*://*.youtube.com/get_midroll_*', '*://*.youtube.com/ptracking*',
-  '*://*.youtube-nocookie.com/pagead/*', '*://*.youtube-nocookie.com/api/stats/ads*',
+  '*://*.youtube.com/pagead/*', '*://*.youtube.com/api/stats/ads*', '*://*.youtube-nocookie.com/pagead/*', '*://*.youtube-nocookie.com/api/stats/ads*',
+  // (ptracking et get_midroll ne sont plus bloqués : le lecteur pouvait rester bloqué en pause en les attendant)
 ];
 
 const SKIPPER = `(() => {
   if (window.__echoSkip) return; window.__echoSkip = true;
-  let muted = false;
   setInterval(() => {
-    const p = document.querySelector('.html5-video-player'); const v = document.querySelector('video');
-    const ad = p && (p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting'));
+    const p = document.querySelector('.html5-video-player'); if (!p) return;
+    const v = p.querySelector('video');
+    // une vraie pub : classe « ad-showing » ET module de pub présent dans le lecteur
+    const ad = p.classList.contains('ad-showing') && !!p.querySelector('.ytp-ad-player-overlay, .ytp-ad-player-overlay-layout, .ytp-ad-text, .ytp-ad-preview-container, .video-ads .ytp-ad-module > *');
     if (ad && v) {
-      if (!v.muted) { v.muted = true; muted = true; }
-      if (isFinite(v.duration) && v.duration > 0) v.currentTime = v.duration;
-      v.playbackRate = 16;
-    } else if (v && muted) { v.muted = false; v.playbackRate = 1; muted = false; }
-    document.querySelectorAll('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, .ytp-ad-overlay-close-button').forEach((b) => b.click());
-    document.querySelectorAll('.ytp-ad-overlay-container, .ytp-ad-image-overlay, .ytp-ad-module .ytp-ad-overlay-slot').forEach((e) => { e.style.display = 'none'; });
-  }, 250);
+      if (!v.muted) { v.muted = true; v.__echoMuted = true; }
+      if (isFinite(v.duration) && v.duration > 0 && v.duration < 180) v.currentTime = v.duration;
+    } else if (v) {
+      // plus de pub : on remet toujours le son et la vitesse normale (même si la vidéo a changé entre-temps)
+      if (v.__echoMuted) { v.muted = false; v.__echoMuted = false; }
+      if (v.playbackRate !== 1 && v.playbackRate === 16) v.playbackRate = 1;
+    }
+    document.querySelectorAll('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button').forEach((b) => b.click());
+    document.querySelectorAll('.ytp-ad-overlay-close-button').forEach((b) => b.click());
+  }, 300);
 })();`;
 
 function installAdBlock(win) {

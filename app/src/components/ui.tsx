@@ -1,6 +1,7 @@
 import { haptic } from '../lib/feel';
+import { createPortal } from 'react-dom';
 import { shareTrack } from '../lib/share';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { Icon } from './Icons';
 import { getState, go, isBlocked, moodOf, saving, setState, toast, trackById, useStore, useTime, type Track } from '../lib/store';
 import { MOODS, MOOD_KEYS, MOOD_SOUL, type Mood } from '../lib/moods';
@@ -100,7 +101,7 @@ export function MoodPicker({ id, onDone }: { id: string; onDone: () => void }) {
   </div>;
 }
 
-function Menu({ t, onClose }: { t: Track; onClose: () => void }) {
+function Menu({ t, onClose, at }: { t: Track; onClose: () => void; at?: { x: number; y: number } }) {
   const [moods, setMoods] = useState(false);
   const [lists, setLists] = useState(false);
   const [newName, setNewName] = useState('');
@@ -108,9 +109,18 @@ function Menu({ t, onClose }: { t: Track; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const h = (e: Event) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
-    setTimeout(() => document.addEventListener('pointerdown', h)); return () => document.removeEventListener('pointerdown', h);
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    setTimeout(() => document.addEventListener('pointerdown', h)); addEventListener('keydown', esc); addEventListener('scroll', onClose, { passive: true });
+    return () => { document.removeEventListener('pointerdown', h); removeEventListener('keydown', esc); removeEventListener('scroll', onClose); };
   }, [onClose]);
-  return <div className="menu glass" ref={ref} role="menu">
+  // clic droit : le menu s'ouvre sous la souris, sans sortir de la fenêtre
+  useLayoutEffect(() => {
+    const el = ref.current; if (!el || !at) return;
+    const r = el.getBoundingClientRect();
+    el.style.left = Math.max(8, Math.min(at.x, innerWidth - r.width - 8)) + 'px';
+    el.style.top = Math.max(8, Math.min(at.y, innerHeight - r.height - 8)) + 'px';
+  });
+  return <div className={'menu glass' + (at ? ' at' : '')} ref={ref} role="menu" style={at ? { left: at.x, top: at.y } : undefined}>
     {moods ? <MoodPicker id={t.id} onDone={onClose} /> : lists ? <>
       {mine.map((p) => <button key={p.id} role="menuitem" onClick={() => { addToMine(p.id, t.id); onClose(); }}><Icon n="disc" size={18} />{p.title}</button>)}
       <form className="menu-new" onSubmit={(e) => { e.preventDefault(); const name = newName.trim() || 'Ma playlist'; createMine(name, t.id); toast(`Playlist « ${name} » créée.`); onClose(); }}>
@@ -136,17 +146,20 @@ export function TrackRow({ id, num, onPlay, current, extra }: { id: string; num?
   const blocked = useStore((s) => isBlocked(id, s));
   const playing = useStore((s) => s.playing);
   const [menu, setMenu] = useState(false);
+  const [at, setAt] = useState<{ x: number; y: number } | undefined>();
   const m = moodOf(id);
-  return <div className={'track' + (current ? ' cur' : '') + (blocked ? ' blocked' : '')} style={moodVars(m)}>
+  return <div className={'track' + (current ? ' cur' : '') + (blocked ? ' blocked' : '')} style={moodVars(m)}
+    onContextMenu={(e) => { e.preventDefault(); setAt({ x: e.clientX, y: e.clientY }); setMenu(true); }}>
     <button className="track-main" onClick={onPlay} title={blocked ? 'Refusé hors YouTube la dernière fois : clique pour réessayer' : 'Lire'}>
-      {num !== undefined && <span className="num">{current && playing ? <span className="eq"><i /><i /><i /></span> : num}</span>}
+      {num !== undefined && <span className="num">{current && playing ? <span className="eq"><i /><i /><i /></span> : <span className="n">{num}</span>}<span className="pi"><Icon n={current && playing ? 'pause' : 'play'} size={16} /></span></span>}
       <span className="thumb-wrap"><Thumb id={id} w={52} />{current && playing && num === undefined && <span className="thumb-eq"><span className="eq"><i /><i /><i /></span></span>}</span>
       <span className="tt"><b>{pretty(t).song}</b><small>{pretty(t).artist}{blocked ? ' · lisible seulement sur YouTube' : ''}</small></span>
     </button>
     {extra}
     <div className="menu-wrap">
-      <button className="iconbtn sm" onClick={() => setMenu(!menu)} aria-label="Plus d’options" aria-expanded={menu}><Icon n="more" size={20} /></button>
-      {menu && <Menu t={t} onClose={() => setMenu(false)} />}
+      <button className="iconbtn sm" onClick={() => { setAt(undefined); setMenu(!menu); }} aria-label="Plus d’options" aria-expanded={menu}><Icon n="more" size={20} /></button>
+      {menu && (at ? createPortal(<Menu t={t} at={at} onClose={() => { setMenu(false); setAt(undefined); }} />, document.querySelector('.app') || document.body)
+        : <Menu t={t} onClose={() => setMenu(false)} />)}
     </div>
   </div>;
 }

@@ -151,7 +151,7 @@ function ThemePicker() {
 }
 
 // Icône de l'app sur l'écran d'accueil de l'iPhone (app 1.7 et plus)
-const ICONS = [{ k: '', f: 'classique', l: 'Classique' }, { k: 'AppIcon-Nuit', f: 'nuit', l: 'Nuit' }, { k: 'AppIcon-Neon', f: 'neon', l: 'Néon' }, { k: 'AppIcon-Or', f: 'or', l: 'Disque d’or' }];
+const ICONS = [{ k: '', f: 'classique', l: 'Violet' }, { k: 'AppIcon-Clair', f: 'clair', l: 'Clair' }, { k: 'AppIcon-Braise', f: 'braise', l: 'Braise' }];
 function AppIconPicker() {
   const echo = (window as unknown as { echo?: { icons?: boolean; setIcon?: (n: string) => void } }).echo;
   const [cur, setCur] = useState(() => { try { return localStorage.getItem('echo:v1:icon') || ''; } catch { return ''; } });

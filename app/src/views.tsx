@@ -56,7 +56,14 @@ const accent = (t: string) => t.split(/\*(.+?)\*/).map((x, i) => (i % 2 ? <i key
 function moment() { const h = new Date().getHours(); return h < 5 || h >= 18 ? 'Ce soir' : h < 12 ? 'Ce matin' : 'Cet après-midi'; }
 const dateLabel = () => new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, (c) => c.toUpperCase()) + ' · ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 
-const coverOf = (p: Playlist) => (p.tracks.find((t) => !isBlocked(t.id) && !t.unavailable) || p.tracks[0])?.id;
+export const coverOf = (p: Playlist) => (p.tracks.find((t) => !isBlocked(t.id) && !t.unavailable) || p.tracks[0])?.id;
+export const playPlaylist = (p: Playlist) => { if (p.tracks.length) playList(p.tracks.map((t) => t.id), undefined, { kind: 'playlist', id: p.id, title: p.title }, false); };
+// ordinateur : bouton lecture qui apparaît au survol de la pochette
+function HoverPlay({ p }: { p: Playlist }) {
+  if (!p.tracks.length) return null;
+  return <span className="hover-play" role="button" tabIndex={-1} aria-label={`Lire ${p.title}`} title="Lire"
+    onClick={(e) => { e.stopPropagation(); playPlaylist(p); }}><Icon n="play" size={22} /></span>;
+}
 
 // Bouton en deux temps (pas de fenêtre de confirmation : plus fiable dans les apps)
 function ConfirmButton({ label, confirm, onConfirm, className }: { label: string; confirm: string; onConfirm: () => void; className: string }) {
@@ -80,12 +87,12 @@ function PlaylistCard({ p, w, sleeve }: { p: Playlist; w?: number; sleeve?: bool
   const live = useStore((s) => s.source?.id === p.id && s.playing); // le vinyle sort seulement pour la playlist en cours
   // accueil : le disque dépasse de sa pochette, comme un vinyle à moitié sorti ; il sort davantage et tourne pendant la lecture
   if (sleeve) return <button className={'pl sleeve' + (live ? ' live' : '')} style={{ ...moodVars(m), width: w }} onClick={() => go({ name: 'playlist', id: p.id })}>
-    <div className="sleeve-zone"><Vinyl size={0} spin={live} />{cover ? <Thumb id={cover} q="hqdefault" /> : <div className="thumb ph" />}</div>
+    <div className="sleeve-zone"><Vinyl size={0} spin={live} />{cover ? <Thumb id={cover} q="hqdefault" /> : <div className="thumb ph" />}<HoverPlay p={p} /></div>
     <b className="serif">{p.title}</b>
     <small>{p.error === 'private' ? 'Privée ou introuvable' : `${p.tracks.length} titre${p.tracks.length > 1 ? 's' : ''}`}{live ? ' · en lecture' : ''}</small>
   </button>;
   return <button className={'pl' + (live ? ' live' : '')} style={{ ...moodVars(m), width: w }} onClick={() => go({ name: 'playlist', id: p.id })}>
-    <div className="pl-zone">{live && <Vinyl size={0} spin />}{cover ? <Thumb id={cover} q="hqdefault" /> : <div className="thumb ph" />}</div>
+    <div className="pl-zone">{live && <Vinyl size={0} spin />}{cover ? <Thumb id={cover} q="hqdefault" /> : <div className="thumb ph" />}<HoverPlay p={p} /></div>
     <b className="serif">{p.title}</b>
     <small>{p.error === 'private' ? 'Privée ou introuvable' : `${p.tracks.length} titre${p.tracks.length > 1 ? 's' : ''}`}{live ? ' · en lecture' : ''}</small>
   </button>;

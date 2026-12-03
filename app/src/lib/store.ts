@@ -24,6 +24,8 @@ export type State = {
   carAuto: boolean;                // mode voiture automatique en CarPlay
   backupAt: number;                // date de la dernière sauvegarde
   dataSaver: boolean;              // économie de données en 4G/5G
+  volume: number;                  // 0–100 (PC / ordinateur)
+  muted: boolean;
   notify: boolean;                 // PC : notification à chaque nouveau son
   cellular: boolean;               // iPhone : connexion mobile en cours (non gardé)
   palette: string;                 // thème de couleurs (voir themes.ts)                // playlists créées dans Écho
@@ -46,7 +48,7 @@ export type State = {
 };
 
 const LS = 'echo:v1:';
-const persisted: (keyof State)[] = ['links', 'favorites', 'moodOverride', 'blocked', 'history', 'pasted', 'theme', 'keepAwake', 'extra', 'mine', 'plays', 'searches', 'log', 'radio', 'carAuto', 'backupAt', 'palette', 'dataSaver', 'notify', 'shuffle', 'repeat', 'queue', 'index', 'base', 'source'];
+const persisted: (keyof State)[] = ['links', 'favorites', 'moodOverride', 'blocked', 'history', 'pasted', 'theme', 'keepAwake', 'extra', 'mine', 'plays', 'searches', 'log', 'radio', 'carAuto', 'backupAt', 'palette', 'dataSaver', 'volume', 'muted', 'notify', 'shuffle', 'repeat', 'queue', 'index', 'base', 'source'];
 
 function load<T>(k: string, d: T): T {
   try { const v = localStorage.getItem(LS + k); return v ? (JSON.parse(v) as T) : d; } catch { return d; }
@@ -54,7 +56,7 @@ function load<T>(k: string, d: T): T {
 
 let state: State = {
   playlists: load('playlists', []),
-  discover: load('discover', []), keepAwake: load('keepAwake', false), extra: load('extra', {}), mine: load('mine', []), searches: load('searches', []), log: load('log', []), radio: load('radio', true), carAuto: load('carAuto', true), backupAt: load('backupAt', 0), palette: load('palette', 'ambiance'), dataSaver: load('dataSaver', false), notify: load('notify', true), cellular: false, plays: load('plays', (() => { const src = load<State['source']>('source', null); return src?.kind === 'playlist' && src.id ? { [src.id]: 1 } : {}; })()), web: {},
+  discover: load('discover', []), keepAwake: load('keepAwake', false), extra: load('extra', {}), mine: load('mine', []), searches: load('searches', []), log: load('log', []), radio: load('radio', true), carAuto: load('carAuto', true), backupAt: load('backupAt', 0), palette: load('palette', 'ambiance'), dataSaver: load('dataSaver', false), volume: load('volume', 100), muted: load('muted', false), notify: load('notify', true), cellular: false, plays: load('plays', (() => { const src = load<State['source']>('source', null); return src?.kind === 'playlist' && src.id ? { [src.id]: 1 } : {}; })()), web: {},
   links: load('links', []),
   queue: load('queue', []), index: load('index', 0), base: load('base', []),
   source: load('source', null),
