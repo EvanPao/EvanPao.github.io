@@ -55,6 +55,8 @@ async function createWindow() {
   });
   Menu.setApplicationMenu(null);
   installAdBlock(win);
+  // Écho ne télécharge jamais rien depuis Internet : seule la sauvegarde créée dans Réglages (fichier local) est autorisée
+  win.webContents.session.on('will-download', (e, item) => { if (!/^(blob|data):/i.test(item.getURL())) { e.preventDefault(); item.cancel(); } });
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
   const LOCAL = `http://localhost:${port}/`;
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(LOCAL) && !url.startsWith(ONLINE)) { e.preventDefault(); shell.openExternal(url); } });
