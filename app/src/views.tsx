@@ -18,7 +18,8 @@ import { DailyMix, RecapCard } from './views3';
 import { wakeHint, wakeLockSupported } from './lib/wake';
 
 function greeting() {
-  return 'Bonjour Evan';
+  const h = new Date().getHours();
+  return (h >= 18 || h < 5 ? 'Bonsoir' : 'Bonjour') + ' Evan';
 }
 // Petite phrase sous « Bonjour Evan », tirée au hasard à chaque ouverture (*mot* = mis en couleur)
 const HELLOS = [
@@ -113,6 +114,8 @@ export function Home() {
   const mood = curId ? moodOf(curId) : taste?.mood || dominantMood(history.slice(0, 10).map((h) => moodOf(h)));
   const pal = useStore((s) => s.palette);
   const [hello, setHello] = useState(() => pickHello(mood));
+  const [, tick] = useState(0); // « Bonjour » devient « Bonsoir » à 18 h, même app ouverte
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 60e3); return () => clearInterval(t); }, []);
   useEffect(() => { // nouvelle phrase quand on revient dans l'app après quelques minutes
     let at = 0;
     const f = () => { if (document.hidden) { at = Date.now(); return; } if (at && Date.now() - at > 2 * 60e3) { helloNow = ''; setHello(pickHello(mood)); } };
