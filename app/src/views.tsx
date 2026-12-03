@@ -26,17 +26,14 @@ function ConfirmButton({ label, confirm, onConfirm, className }: { label: string
   return <button className={className + (armed ? ' danger' : '')} onClick={() => (armed ? onConfirm() : setArmed(true))}>{armed ? confirm : label}</button>;
 }
 
-// Carte d'une playlist créée dans Écho, avec sa corbeille (deux appuis pour supprimer)
-function MineCard({ p }: { p: Playlist }) {
+// Corbeille d'une playlist créée dans Écho : un appui pour armer, un second pour supprimer
+function DeleteMine({ p }: { p: Playlist }) {
   const [armed, setArmed] = useState(false);
   useEffect(() => { if (!armed) return; const t = setTimeout(() => setArmed(false), 4000); return () => clearTimeout(t); }, [armed]);
-  return <div className="mine-card">
-    <PlaylistCard p={p} />
-    <button className={'mine-del' + (armed ? ' on' : '')} aria-label={armed ? 'Confirmer la suppression' : `Supprimer « ${p.title} »`}
-      onClick={() => { if (!armed) { setArmed(true); return; } deleteMine(p.id); toast(`Playlist « ${p.title} » supprimée.`); }}>
-      <Icon n="trash" size={18} />{armed && <span>Supprimer ?</span>}
-    </button>
-  </div>;
+  return <button className={'btn ghost del-btn' + (armed ? ' on' : '')} aria-label={armed ? 'Confirmer la suppression' : 'Supprimer la playlist'}
+    onClick={() => { if (!armed) { setArmed(true); return; } deleteMine(p.id); go({ name: 'playlists' }); toast(`Playlist « ${p.title} » supprimée.`); }}>
+    <Icon n="trash" size={18} />{armed && 'Supprimer ?'}
+  </button>;
 }
 
 function PlaylistCard({ p, w }: { p: Playlist; w?: number }) {
@@ -76,11 +73,11 @@ export function Playlists() {
   return <div className="view">
     <h1 className="title serif">Mes playlists</h1>
     <div className="sec-head"><h2>Créées dans Écho</h2></div>
-    {mine.length > 0 && <div className="pl-row wrap">{mine.map((p) => <MineCard key={p.id} p={p} />)}</div>}
+    {mine.length > 0 && <div className="pl-row wrap">{mine.map((p) => <PlaylistCard key={p.id} p={p} />)}</div>}
     <form className="filter" onSubmit={(e) => { e.preventDefault(); const id = createMine(name); setName(''); go({ name: 'playlist', id }); }}>
       <Icon n="plus" size={18} /><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nom d’une nouvelle playlist, puis Entrée" aria-label="Nouvelle playlist" />
     </form>
-    <p className="soft small" style={{ margin: '-4px 4px 8px' }}>Pour y ranger un son : bouton ⋯ à côté du morceau → « Ajouter à une playlist ». Pour supprimer une playlist : la corbeille à côté de son nom, deux fois.</p>
+    <p className="soft small" style={{ margin: '-4px 4px 8px' }}>Pour y ranger un son : bouton ⋯ à côté du morceau → « Ajouter à une playlist ». Pour la renommer ou la supprimer : ouvre-la.</p>
     <div className="sec-head"><h2>Depuis YouTube</h2></div>
     <div className="pl-row wrap">{playlists.map((p) => <PlaylistCard key={p.id} p={p} />)}</div>
     {playlists.some((p) => p.error === 'private') && <div className="note">Une playlist n’a pas pu être lue : elle est sans doute <b>privée</b>. Sur YouTube, ouvre-la, puis « Modifier » (le crayon) → Visibilité → <b>Non répertoriée</b> ou <b>Publique</b>, puis appuie sur « Actualiser ».</div>}
@@ -115,7 +112,7 @@ export function PlaylistView({ id }: { id: string }) {
     <div className="kicker">Créée dans Écho</div>
     <h1 className="title serif">{p.title}</h1>
     <Empty title="Playlist vide">Cherche un son (onglet Recherche), puis bouton ⋯ → « Ajouter à une playlist ».</Empty>
-    <div className="row center"><ConfirmButton className="btn ghost" label="Supprimer la playlist" confirm="Confirmer la suppression" onConfirm={() => { deleteMine(p.id); go({ name: 'playlists' }); }} /></div>
+    <div className="row center"><DeleteMine p={p} /></div>
   </div>;
   const m = playlistMood(p); const cover = coverOf(p);
   const ids = p.tracks.map((t) => t.id);
@@ -135,8 +132,8 @@ export function PlaylistView({ id }: { id: string }) {
           <button className="btn" onClick={() => playList(ids, undefined, src, false)}><Icon n="play" size={18} />Lire</button>
           <button className="btn ghost" onClick={() => playList(ids, undefined, src, true)}><Icon n="shuffle" size={18} />Aléatoire</button>
           {isMine ? <>
-            <button className="btn ghost" onClick={() => setEdit(true)}>Renommer</button>
-            <ConfirmButton className="btn ghost" label="Supprimer" confirm="Confirmer la suppression" onConfirm={() => { deleteMine(p.id); go({ name: 'playlists' }); toast(`Playlist « ${p.title} » supprimée.`); }} />
+            <button className="btn ghost del-btn" onClick={() => setEdit(true)} aria-label="Renommer la playlist"><Icon n="pencil" size={18} /></button>
+            <DeleteMine p={p} />
           </> : <a className="btn ghost" href={`https://www.youtube.com/playlist?list=${p.id}`} target="_blank" rel="noreferrer"><Icon n="ext" size={18} />YouTube</a>}
         </div>
       </div>

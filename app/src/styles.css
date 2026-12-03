@@ -145,9 +145,8 @@ main.solo { padding: 0 48px 48px; }
 .sec-head h2, .card h2 { font-size: 16px; font-weight: 500; }
 .pl-row { display: flex; gap: 24px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 4px 4px 14px; margin: 0 -4px; scrollbar-width: thin; }
 .pl-row.wrap { flex-wrap: wrap; overflow: visible; }
-.mine-card { position: relative; flex: none; }
-.mine-del { position: absolute; bottom: 2px; right: 0; z-index: 3; display: flex; align-items: center; gap: 6px; height: 40px; min-width: 40px; padding: 0 11px; border-radius: 999px; background: color-mix(in srgb, var(--solid) 88%, transparent); color: var(--ink); box-shadow: 0 2px 10px rgba(0,0,0,.18); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font-size: 14px; font-weight: 600; }
-.mine-del.on { background: #d93a2b; color: #fff; }
+.del-btn { padding: 0; width: 44px; justify-content: center; }
+.del-btn.on { width: auto; padding: 0 16px; background: #d93a2b; border-color: #d93a2b; color: #fff; font-weight: 600; }
 .pl { width: 250px; flex: none; text-align: left; scroll-snap-align: start; }
 .pl-zone { position: relative; padding-top: 23%; }
 .pl-zone .vinyl { position: absolute; top: 0; right: 7%; width: 62%; }
