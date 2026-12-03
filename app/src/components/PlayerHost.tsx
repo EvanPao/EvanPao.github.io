@@ -1,15 +1,25 @@
 // Un seul lecteur YouTube pour toute l'app : il se place sur l'emplacement (« slot ») de l'écran affiché.
 import { useEffect, useRef, useState } from 'react';
 import { mountPlayer } from '../lib/player';
+import { useStore } from '../lib/store';
+import { Thumb } from './ui';
 
 const slots: HTMLElement[] = [];
 
+// Apps iPhone et PC (usage perso) : pas de fenêtre vidéo, la pochette du morceau la remplace.
+// Le lecteur YouTube continue de tourner, invisible.
+export const noVideo = () => !!(window as unknown as { echo?: unknown }).echo;
+
 export function PlayerSlot({ className = '' }: { className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
+  const id = useStore((s) => s.queue[s.index]);
+  const hide = noVideo();
   useEffect(() => {
+    if (hide) return;
     const el = ref.current!; slots.push(el);
     return () => { const i = slots.indexOf(el); if (i >= 0) slots.splice(i, 1); };
-  }, []);
+  }, [hide]);
+  if (hide) return <div className={'yt-slot cover ' + className}>{id ? <Thumb id={id} q="hqdefault" /> : null}</div>;
   return <div ref={ref} className={'yt-slot ' + className} />;
 }
 
@@ -19,10 +29,14 @@ export function PlayerHost() {
     const el = host.current!;
     const inner = el.querySelector('.yt-inner') as HTMLElement;
     mountPlayer(inner);
-    let raf = 0; let last = '';
+    let raf = 0; let last = ''; const hidden = noVideo();
     const follow = () => {
       const slot = [...slots].reverse().find((s) => s.isConnected && s.offsetParent !== null);
-      if (!slot && last !== 'none') { last = 'none'; el.style.visibility = 'hidden'; }
+      if (!slot && hidden && last !== 'ghost') { // invisible mais actif (apps)
+        last = 'ghost';
+        Object.assign(el.style, { left: '0px', top: (innerHeight - 200) + 'px', width: '200px', height: '200px', visibility: 'visible', opacity: '0', pointerEvents: 'none', zIndex: '-1' });
+      }
+      if (!slot && !hidden && last !== 'none') { last = 'none'; el.style.visibility = 'hidden'; }
       if (slot) {
         const r = slot.getBoundingClientRect();
         const key = `${r.left}|${r.top}|${r.width}|${r.height}`;
@@ -45,6 +59,10 @@ export function PlayerHost() {
 type Corner = 'tl' | 'tr' | 'bl' | 'br';
 const CK = 'echo:v1:floatCorner';
 export function FloatPlayer({ onOpen }: { onOpen: () => void }) {
+  if (noVideo()) return null;
+  return <FloatPlayerInner onOpen={onOpen} />;
+}
+function FloatPlayerInner({ onOpen }: { onOpen: () => void }) {
   const [corner, setCorner] = useState<Corner>(() => { try { return (localStorage.getItem(CK) as Corner) || 'br'; } catch { return 'br'; } });
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
   const start = useRef<{ px: number; py: number; x: number; y: number } | null>(null);

@@ -73,6 +73,11 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
     func userContentController(_ uc: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
         if type == "frame" { playerFrame = message.frameInfo; return }
+        if type == "media", let action = body["action"] as? String, action == "next" || action == "prev" {
+            wantPlaying = true
+            page("window.__echoMedia('\(action)')")
+            return
+        }
         if type == "state" {
             playing = body["playing"] as? Bool ?? false
             // en premier plan, l'état voulu suit celui de la page ; en arrière-plan, une pause imposée par iOS ne compte pas
@@ -141,6 +146,10 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
         }
         c.nextTrackCommand.addTarget { [weak self] _ in self?.wantPlaying = true; self?.page("window.__echoMedia('next')"); return .success }
         c.previousTrackCommand.addTarget { [weak self] _ in self?.wantPlaying = true; self?.page("window.__echoMedia('prev')"); return .success }
+        c.skipForwardCommand.isEnabled = false
+        c.skipBackwardCommand.isEnabled = false
+        c.nextTrackCommand.isEnabled = true
+        c.previousTrackCommand.isEnabled = true
     }
 
     private func updateNowPlaying() {

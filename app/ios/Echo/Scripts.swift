@@ -28,6 +28,22 @@ enum Scripts {
         document.addEventListener('webkitvisibilitychange', function (e) { e.stopImmediatePropagation(); }, true);
       } catch (e) {}
       try { webkit.messageHandlers.echo.postMessage({ type: 'frame' }); } catch (e) {}
+      // Écran verrouillé : boutons « précédent / suivant » à la place de « -10 s / +10 s »
+      try {
+        var ms = navigator.mediaSession;
+        if (ms && ms.setActionHandler) {
+          var orig = ms.setActionHandler.bind(ms);
+          var send = function (a) { return function () { try { webkit.messageHandlers.echo.postMessage({ type: 'media', action: a }); } catch (e) {} }; };
+          var mine = { nexttrack: send('next'), previoustrack: send('prev') };
+          ms.setActionHandler = function (name, fn) {
+            if (name === 'seekbackward' || name === 'seekforward') return orig(name, null);
+            if (name === 'nexttrack' || name === 'previoustrack') return orig(name, mine[name]);
+            return orig(name, fn);
+          };
+          var apply = function () { try { orig('seekbackward', null); orig('seekforward', null); orig('nexttrack', mine.nexttrack); orig('previoustrack', mine.previoustrack); } catch (e) {} };
+          apply(); setInterval(apply, 2000);
+        }
+      } catch (e) {}
       var muted = false;
       window.__echoPlay = function () { var v = document.querySelector('video'); if (v && v.paused) { var p = v.play(); if (p && p.catch) p.catch(function () {}); } };
       window.__echoPause = function () { var v = document.querySelector('video'); if (v && !v.paused) v.pause(); };
