@@ -14,7 +14,8 @@ export type State = {
   playlists: Playlist[];
   discover: Playlist[];            // classements YouTube (zone Découvrir)
   keepAwake: boolean;
-  mine: Playlist[];                // playlists créées dans Écho
+  mine: Playlist[];
+  plays: Record<string, number>;   // playlist -> date de la dernière écoute                // playlists créées dans Écho
   web: Record<string, Track>;      // résultats de la recherche YouTube (non gardés)
   extra: Record<string, Track>;    // morceaux écoutés/aimés venant de Découvrir (gardés s'ils sortent du classement)              // garder l'écran allumé pendant la lecture
   links: string[];                 // identifiants de playlists suivies
@@ -34,7 +35,7 @@ export type State = {
 };
 
 const LS = 'echo:v1:';
-const persisted: (keyof State)[] = ['links', 'favorites', 'moodOverride', 'blocked', 'history', 'pasted', 'theme', 'keepAwake', 'extra', 'mine', 'shuffle', 'repeat', 'queue', 'index', 'base', 'source'];
+const persisted: (keyof State)[] = ['links', 'favorites', 'moodOverride', 'blocked', 'history', 'pasted', 'theme', 'keepAwake', 'extra', 'mine', 'plays', 'shuffle', 'repeat', 'queue', 'index', 'base', 'source'];
 
 function load<T>(k: string, d: T): T {
   try { const v = localStorage.getItem(LS + k); return v ? (JSON.parse(v) as T) : d; } catch { return d; }
@@ -42,7 +43,7 @@ function load<T>(k: string, d: T): T {
 
 let state: State = {
   playlists: load('playlists', []),
-  discover: load('discover', []), keepAwake: load('keepAwake', false), extra: load('extra', {}), mine: load('mine', []), web: {},
+  discover: load('discover', []), keepAwake: load('keepAwake', false), extra: load('extra', {}), mine: load('mine', []), plays: load('plays', (() => { const src = load<State['source']>('source', null); return src?.kind === 'playlist' && src.id ? { [src.id]: 1 } : {}; })()), web: {},
   links: load('links', []),
   queue: load('queue', []), index: load('index', 0), base: load('base', []),
   source: load('source', null),

@@ -70,7 +70,10 @@ function PlaylistCard({ p, w }: { p: Playlist; w?: number }) {
 
 export function Home() {
   const playlists = useStore((s) => s.playlists); const mine = useStore((s) => s.mine);
+  const plays = useStore((s) => s.plays);
   const history = useStore((s) => s.history);
+  // dernière playlist écoutée en premier (les autres gardent leur ordre)
+  const ordered = useMemo(() => [...mine, ...playlists].map((p, i) => ({ p, i })).sort((a, b) => (plays[b.p.id] || 0) - (plays[a.p.id] || 0) || a.i - b.i).map((x) => x.p), [mine, playlists, plays]);
   const curId = useStore((s) => s.queue[s.index]);
   const mood = curId ? moodOf(curId) : dominantMood(history.slice(0, 10).map((h) => moodOf(h)));
   const [hello, setHello] = useState(() => pickHello(mood));
@@ -83,7 +86,7 @@ export function Home() {
     <div className="kicker">{dateLabel()}</div>
     <h1 className="hello serif">{greeting()}.<br />{accent(hello)}</h1>
     <div className="sec-head"><h2>Mes playlists</h2><button className="linkbtn" onClick={() => go({ name: 'playlists' })}>Gérer</button></div>
-    {playlists.length ? <div className="pl-row">{[...mine, ...playlists].map((p) => <PlaylistCard key={p.id} p={p} />)}</div>
+    {playlists.length ? <div className="pl-row">{ordered.map((p) => <PlaylistCard key={p.id} p={p} />)}</div>
       : <Empty title="Chargement des playlists…">Première ouverture : Écho lit tes playlists avec le lecteur YouTube.</Empty>}
     <SafariTip />
     <TrendStrip />

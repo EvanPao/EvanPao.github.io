@@ -114,7 +114,7 @@ export function playList(ids: string[], startId: string | undefined, source: Non
   let queue = usable;
   if (shuffle) { const first = startId ?? usable[Math.floor(Math.random() * usable.length)]; queue = [first, ...shuffled(usable.filter((x) => x !== first))]; }
   const start = Math.max(0, queue.indexOf(startId ?? queue[0]));
-  setState({ queue, base: usable, source, shuffle });
+  setState((s) => ({ queue, base: usable, source, shuffle, ...(source.kind === 'playlist' && source.id ? { plays: { ...s.plays, [source.id]: Date.now() } } : {}) }));
   // morceau choisi à la main : on essaie toujours ; sinon on évite ceux déjà refusés
   const i = !startId && isBlocked(queue[start]) ? step(start, 1, false) ?? start : start;
   loadIndex(i);
