@@ -1,6 +1,4 @@
-// Bloqueur de pubs de l'app PC (usage personnel) :
-// 1) coupe les requêtes vers les serveurs publicitaires ;
-// 2) dans le lecteur YouTube, passe les pubs vidéo qui arriveraient quand même et ferme les bannières.
+// Lecteur de l'app PC : réglages réseau et de lecture (usage personnel).
 const { session } = require('electron');
 
 const BLOCK = [
@@ -10,7 +8,6 @@ const BLOCK = [
   '*://*.youtube-nocookie.com/pagead/*', '*://*.youtube-nocookie.com/api/stats/ads*',
 ];
 
-// Même méthode que l'app iPhone : toute pub est coupée, accélérée et envoyée à sa fin, tout de suite.
 const SKIPPER = `(() => {
   if (window.__echoSkip) return; window.__echoSkip = true;
   let muted = false;
@@ -23,7 +20,7 @@ const SKIPPER = `(() => {
       v.playbackRate = 16;
     } else if (v) {
       if (muted) { v.muted = false; v.playbackRate = 1; muted = false; }
-      // sécurité : hors pub, la vidéo ne reste jamais muette ou accélérée par erreur
+      // sécurité : la vidéo ne reste jamais muette ou accélérée par erreur
       try { if (v.muted && p && typeof p.isMuted === 'function' && !p.isMuted()) v.muted = false; } catch (e) {}
       if (v.playbackRate > 2) v.playbackRate = 1;
     }
@@ -32,13 +29,13 @@ const SKIPPER = `(() => {
   };
   setInterval(() => {
     tick();
-    // réaction immédiate quand une pub commence ou finit (changement de classe du lecteur)
+    // réaction immédiate au changement d'état du lecteur
     const p = document.querySelector('.html5-video-player');
     if (p && !p.__echoObs) { p.__echoObs = true; new MutationObserver(tick).observe(p, { attributes: true, attributeFilter: ['class'] }); }
   }, 250);
 })();`;
 
-function installAdBlock(win) {
+function installPlayer(win) {
   session.defaultSession.webRequest.onBeforeRequest({ urls: BLOCK }, (_d, cb) => cb({ cancel: true }));
   let timer = null;
   const inject = () => {
@@ -55,4 +52,4 @@ function installAdBlock(win) {
   win.on('closed', () => clearInterval(timer));
 }
 
-module.exports = { installAdBlock };
+module.exports = { installPlayer };

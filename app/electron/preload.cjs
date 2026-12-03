@@ -1,8 +1,6 @@
 const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
-// ---------- Dans le lecteur YouTube (cadre intégré) : aucune pub n'est chargée ----------
-// Ce code s'exécute avant celui de YouTube : il retire les pubs de la réponse du lecteur, donc la musique démarre
-// directement (rien à sauter, pas de blanc). En secours, une pub qui passerait quand même est coupée en 50 ms.
+// ---------- Dans le lecteur intégré : réglages de lecture (démarrage direct de la musique) ----------
 const YT_CLEAN = `(() => {
   if (window.__echoClean) return; window.__echoClean = true;
   const KEYS = ['adPlacements', 'adSlots', 'playerAds', 'adBreakHeartbeatParams'];

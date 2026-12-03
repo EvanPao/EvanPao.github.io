@@ -8,7 +8,7 @@
 |---|---|
 | **iPhone** | Ouvre l'adresse de ton app (`https://evanpao.github.io`) dans **Safari**, puis Partager → **« Sur l'écran d'accueil »**. Écho s'ouvre ensuite comme une vraie app, sans le PC. |
 | **PC Windows** | Télécharge [Echo-Windows-portable.exe](https://github.com/EvanPao/EvanPao.github.io/releases/latest/download/Echo-Windows-portable.exe) et double-clique dessus (rien à installer). Le contenu se met à jour tout seul, et l'app elle-même aussi (depuis la 1.1 : la nouvelle version s'installe quand tu quittes Écho). Mini-lecteur (Ctrl + M), notification à chaque son, boutons dans l'aperçu de la barre des tâches, liens `echo://sync` ouverts directement. La première fois, Windows peut afficher « Windows a protégé votre ordinateur » : clique sur **Informations complémentaires → Exécuter quand même** (l'app n'est pas signée, c'est normal pour une app perso). |
-| **iPhone, vraie app** | Sans pubs, en arrière-plan et sur l'écran verrouillé : installe `Echo.ipa` avec SideStore (gratuit, renouvellement tous les 7 jours depuis le téléphone). Guide pas à pas : `https://evanpao.github.io/iphone.html`. |
+| **iPhone, vraie app** | En arrière-plan et sur l'écran verrouillé : installe `Echo.ipa` avec SideStore (gratuit, renouvellement tous les 7 jours depuis le téléphone). Guide pas à pas : `https://evanpao.github.io/iphone.html`. |
 | **N'importe quel navigateur** | La même adresse `https://evanpao.github.io` fonctionne aussi sur un ordinateur. |
 
 **Mises à jour :** sur iPhone comme sur PC, Écho se met à jour tout seul à chaque ouverture. Rien à réinstaller.
@@ -63,9 +63,6 @@
   - solution dans Écho : le bouton **« Écran allumé »** garde l'écran actif (baisse la luminosité pour économiser la batterie) ;
   - la seule écoute écran verrouillé autorisée par YouTube est celle de l'abonnement YouTube Premium, dans l'app YouTube Music ou YouTube.
 - **Lecture automatique :** sur iPhone, le premier morceau se lance d'un appui sur ▶ ; ensuite, les morceaux s'enchaînent seuls.
-- **Pubs :**
-  - **app PC :** un bloqueur intégré coupe les serveurs publicitaires et passe automatiquement les pubs vidéo qui arriveraient quand même. C'est contraire aux conditions d'utilisation de YouTube : usage personnel uniquement, et YouTube peut changer son lecteur et rendre le bloqueur inefficace du jour au lendemain ;
-  - **iPhone :** Écho ne peut pas bloquer les pubs lui-même (iOS l'interdit aux apps web). Solution gratuite : l'extension Safari **uBlock Origin Lite** (iOS 18.5+), en utilisant Écho dans un **onglet Safari** (les extensions ne marchent pas depuis l'icône de l'écran d'accueil). Écho affiche le mode d'emploi et un bouton « Ouvrir dans Safari » sur iPhone.
 - **Morceaux refusés :** certains clips (souvent les chaînes VEVO ou de labels) interdisent la lecture hors de YouTube.
   - Écho passe alors automatiquement au suivant et marque le morceau « lisible seulement sur YouTube » ;
   - ce refus est oublié au bout de 3 jours, et un clic direct sur le morceau retente toujours sa lecture.
@@ -93,7 +90,7 @@ npm run scan         # relit playlists.links.json -> public/playlists.json et di
 node scripts/set-pin.cjs 1234   # change le code d'accès
 ```
 
-- `ios/` : l'app iPhone (Swift, WKWebView + bloqueur + lecture en arrière-plan). Elle est fabriquée par GitHub (`.github/workflows/ios.yml`, Mac fourni par GitHub) dans `Echo.ipa` à la racine du site.
+- `ios/` : l'app iPhone (Swift, WKWebView + lecture en arrière-plan). Elle est fabriquée par GitHub (`.github/workflows/ios.yml`, Mac fourni par GitHub) dans `Echo.ipa` à la racine du site.
 - `playlists.links.json` contient les liens de tes playlists.
 - `discover.links.json` liste les classements YouTube de la zone Découvrir.
 - `public/playlists.json` est le cache des morceaux (titres via oEmbed, liste via le lecteur officiel).

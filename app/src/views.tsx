@@ -26,7 +26,7 @@ function greeting() {
 const HELLOS = [
   'On monte le *son* ?', 'La vie est plus belle en *musique*.', 'Prêt pour une bonne *vibe* ?', 'Un son et ça repart.',
   'Les écouteurs sont *chauds*.', 'Le volume, c’est toi qui *décides*.', 'Aujourd’hui, on écoute *fort*.', 'Quel son pour la *route* ?',
-  'La playlist est prête, *et toi* ?', 'Une pépite t’attend *quelque part*.', 'Pas de pub, que du *son*.', 'Ça mérite un *repeat*.',
+  'La playlist est prête, *et toi* ?', 'Une pépite t’attend *quelque part*.', 'Rien que du *son*.', 'Ça mérite un *repeat*.',
   'Laisse la musique *parler*.', 'Un refrain dans la tête ? *Normal*.', 'Basses à fond, soucis à *zéro*.', 'Encore un son, *promis*.',
   'Ta bande-son du jour *t’attend*.', 'Mets ça et *oublie tout*.', 'Ici, chaque son a sa *place*.', 'Le bon son au bon *moment*.',
   'Ça va être une bonne *journée*.', 'Appuie sur play, *le reste suit*.', 'Le prochain tube, *c’est maintenant*.',
@@ -141,7 +141,6 @@ export function Home() {
     {playlists.length ? <div className="pl-row">{ordered.map((p) => <PlaylistCard key={p.id} p={p} sleeve />)}</div>
       : <><div className="pl-row skel desk-only" aria-hidden="true">{[0, 1, 2, 3, 4].map((i) => <div key={i} className="pl"><div className="thumb ph" /><i /><i className="s" /></div>)}</div>
         <div className="phone-only"><Empty title="Chargement des playlists…">Première ouverture : Écho lit tes playlists avec le lecteur YouTube.</Empty></div></>}
-    <SafariTip />
     <BackupHint />
     <RecapCard />
     <StatsCard />
@@ -488,7 +487,7 @@ export function PhoneView() {
         <li>Écho marche ensuite tout seul sur le téléphone, <b>sans le PC</b>.</li>
       </ol>
       <div className="card glass" style={{ padding: 18, marginTop: 4 }}>
-        <b>La vraie app iPhone : sans pubs, en arrière-plan, écran verrouillé</b>
+        <b>La vraie app iPhone : en arrière-plan, écran verrouillé</b>
         <p className="soft small" style={{ margin: '6px 0 12px' }}>À installer une fois avec SideStore (gratuit), puis à renouveler tous les 7 jours depuis le téléphone.</p>
         <a className="btn" href="/iphone.html" target="_blank" rel="noreferrer"><Icon n="phone" size={18} />Guide d’installation</a>
       </div>
@@ -569,36 +568,3 @@ export function Discover() {
   </div>;
 }
 
-// iPhone : depuis l'icône de l'écran d'accueil, les extensions Safari (bloqueur de pubs) ne marchent pas.
-// On propose d'ouvrir Écho dans un vrai onglet Safari.
-const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const isStandalone = () => (navigator as unknown as { standalone?: boolean }).standalone === true || matchMedia('(display-mode: standalone)').matches;
-function SafariTip() {
-  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem('echo:v1:safariTip') === 'off'; } catch { return false; } });
-  const [open, setOpen] = useState(false);
-  if (hidden || !isIOS() || (window as unknown as { echo?: { ios?: boolean } }).echo?.ios) return null; // pas dans l'app iPhone
-  const app = isStandalone();
-  const hide = () => { setHidden(true); try { localStorage.setItem('echo:v1:safariTip', 'off'); } catch { /* */ } };
-  return <div className="card glass safari-tip">
-    <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap', alignItems: 'flex-start' }}>
-      <div>
-        <b>{app ? 'Sans pubs : ouvre Écho dans Safari' : 'Sans pubs dans Safari'}</b>
-        <p className="soft small" style={{ margin: '4px 0 0' }}>{app
-          ? 'Le bloqueur de pubs ne marche que dans un onglet Safari, pas depuis l’icône.'
-          : 'Avec l’extension gratuite uBlock Origin Lite, les pubs YouTube disparaissent dans Écho.'}</p>
-      </div>
-      <button className="iconbtn sm" onClick={hide} aria-label="Ne plus afficher"><Icon n="close" size={16} /></button>
-    </div>
-    <div className="row" style={{ marginTop: 12 }}>
-      {app && <a className="btn" href={'x-safari-' + location.origin + '/'}><Icon n="ext" size={18} />Ouvrir dans Safari</a>}
-      <button className="btn ghost" onClick={() => setOpen(!open)}>{open ? 'Masquer' : 'Comment faire'}</button>
-      <a className="btn ghost" href="/iphone.html" target="_blank" rel="noreferrer">Vraie app iPhone</a>
-    </div>
-    {open && <ol className="steps small">
-      <li>Installe <a href="https://apps.apple.com/app/ublock-origin-lite/id6745342698" target="_blank" rel="noreferrer"><b>uBlock Origin Lite</b></a> (gratuit) depuis l’App Store.</li>
-      <li>Réglages → Apps → Safari → Extensions → <b>uBlock Origin Lite</b> : active-la et choisis <b>Autoriser</b> sur tous les sites.</li>
-      <li>Ouvre <b>{location.host}</b> dans <b>Safari</b> (ajoute-le à tes favoris Safari pour le retrouver vite).</li>
-      <li>Bonus écran verrouillé : lance la musique, verrouille, puis appuie sur ▶ sur l’écran verrouillé.</li>
-    </ol>}
-  </div>;
-}

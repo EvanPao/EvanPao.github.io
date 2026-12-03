@@ -5,7 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const { spawn } = require('child_process');
 const { start } = require('../server/server.cjs');
-const { installAdBlock } = require('./adblock.cjs');
+const { installPlayer } = require('./player-net.cjs');
 
 const alive = () => !!win && !win.isDestroyed() && !win.webContents.isDestroyed();
 let win = null, tray = null, quitting = false, told = false;
@@ -105,7 +105,7 @@ async function createWindow() {
     try { win.setAppDetails({ appId: AUMID, appIconPath: fs.existsSync(ICO) ? ICO : (EXE || process.execPath), appIconIndex: 0, relaunchCommand: EXE ? `"${EXE}"` : undefined, relaunchDisplayName: 'Écho' }); } catch { /* */ }
     try { if (fs.existsSync(ICO)) win.setIcon(ICO); } catch { /* */ }
   }
-  installAdBlock(win);
+  installPlayer(win);
   // Écho ne télécharge jamais rien depuis Internet : seule la sauvegarde créée dans Réglages (fichier local) est autorisée
   win.webContents.session.on('will-download', (e, item) => { if (!/^(blob|data):/i.test(item.getURL())) { e.preventDefault(); item.cancel(); } });
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
