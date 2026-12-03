@@ -137,7 +137,8 @@ async function createWindow() {
   const send = (a) => alive() && win.webContents.send('echo-media', a);
   // Fermer la fenêtre ne quitte pas Écho : la musique continue, l'app reste près de l'horloge (zone de notification).
   const show = () => { if (!alive()) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); };
-  tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 32, height: 32 }));
+  const small = nativeImage.createFromPath(path.join(__dirname, '..', 'dist', 'icons', 'icon-small.png'));
+  tray = new Tray((small.isEmpty() ? nativeImage.createFromPath(ICON) : small).resize({ width: 32, height: 32 }));
   tray.setToolTip('Écho');
   const menu = () => tray.setContextMenu(Menu.buildFromTemplate([
     { label: now.title ? (now.playing ? '♪ ' : '❚❚ ') + now.title.slice(0, 60) : 'Écho', enabled: false },

@@ -3,7 +3,8 @@ import { haptic, morph } from './lib/feel';
 import { History, RecapView, playDailyMix } from './views3';
 import { Icon, type IconName } from './components/Icons';
 import { FloatPlayer, PlayerHost } from './components/PlayerHost';
-import { DeskTop, Palette, PlayBar, Sidebar } from './components/Desk';
+import { DeskTop, Palette, PlayBar, SidePanel, Sidebar, sideStore, slimStore } from './components/Desk';
+import { navBack, navForward } from './lib/store';
 import { Progress, ThemeToggle, Thumb, Wordmark } from './components/ui';
 import { Discover, Favorites, Home, PhoneView, PlayerView, PlaylistView, Playlists, Search } from './views';
 import { ScanCard, requestScan } from './scan';
@@ -176,7 +177,8 @@ function Toast() {
 
 export default function App() {
   const wide = useWide(); const night = useNight();
-  const slim = useMQ('(max-width: 1099px)') && wide; // demi-écran : menu réduit aux icônes
+  const narrowWin = useMQ('(max-width: 1099px)'); const slimPref = slimStore.use(); const side = sideStore.use();
+  const slim = wide && (narrowWin || slimPref); // demi-écran (ou choix) : menu réduit aux icônes
   const [pal0, setPalette] = useState(false);
   const view = useStore((s) => s.view);
   const id = useStore((s) => s.queue[s.index]);
@@ -219,6 +221,8 @@ export default function App() {
     const k = (e: KeyboardEvent) => {
       if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); setPalette((x) => !x); return; }
       const tag = (e.target as HTMLElement).tagName;
+      if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); navBack(); return; }
+      if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); navForward(); return; }
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (e.code === 'Space') { e.preventDefault(); toggle(); }
       else if (e.key === 'ArrowRight' && (e.ctrlKey || e.metaKey)) next();
@@ -230,9 +234,12 @@ export default function App() {
       else if ((e.key === 'm' || e.key === 'M') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); (window as unknown as { echo?: { mini?: () => void } }).echo?.mini?.(); }
     };
     addEventListener('keydown', k);
+    // boutons latéraux de la souris : page précédente / suivante
+    const mb = (e: MouseEvent) => { if (e.button === 3) { e.preventDefault(); navBack(); } else if (e.button === 4) { e.preventDefault(); navForward(); } };
+    addEventListener('mouseup', mb);
     const media = (window as unknown as { echo?: { onMedia: (f: (a: string) => void) => void } }).echo;
     media?.onMedia((a) => (a === 'toggle' ? toggle() : a === 'next' ? next() : prev()));
-    return () => removeEventListener('keydown', k);
+    return () => { removeEventListener('keydown', k); removeEventListener('mouseup', mb); };
   }, []);
   const mood = MOODS[m || 'pop'];
   const pal = useStore((s) => s.palette) as ThemeKey; const th = THEMES[pal] || THEMES.ambiance;
@@ -287,16 +294,17 @@ export default function App() {
     case 'car': main = <CarView />; break;
     case 'history': main = <History />; break;
     case 'recap': main = <RecapView key={view.month} month={view.month} />; break;
-    case 'player': main = <PlayerView tab={view.tab ?? (wide ? 'lyrics' : undefined)} wide={wide} />; break;
+    case 'player': main = <PlayerView tab={wide ? undefined : view.tab} wide={wide} />; break;
   }
   const desk = wide && view.name !== 'car';
-  return <div className={`app ${night ? 'night' : 'day'} ${wide ? 'wide' : 'narrow'}${desk ? ' desk' : ''}${slim ? ' slim' : ''}${TITLEBAR ? ' has-tb' : ''} ${isPlayer ? 'is-player' : ''} t-${pal}${!th.a ? ` m-${m || 'pop'}` : ''}${playing ? ' playing' : ''}`} style={style}>
+  return <div className={`app ${night ? 'night' : 'day'} ${wide ? 'wide' : 'narrow'}${desk ? ' desk' : ''}${slim ? ' slim' : ''}${desk && side ? ' has-side' : ''}${TITLEBAR ? ' has-tb' : ''} ${isPlayer ? 'is-player' : ''} t-${pal}${!th.a ? ` m-${m || 'pop'}` : ''}${playing ? ' playing' : ''}`} style={style}>
     <div className="mesh" /><div className="grain" />
     {TITLEBAR && <div className="titlebar" aria-hidden="true"><span>Écho</span></div>}
     <div className="layer">
       {desk ? <>
-        <Sidebar />
-        <main className="desk-main">{view.name !== 'player' && view.name !== 'search' && <DeskTop onPalette={() => setPalette(true)} />}<Guard key={view.name}>{main}</Guard></main>
+        <Sidebar slim={slim} />
+        <main className="desk-main">{view.name !== 'player' && <DeskTop onPalette={() => setPalette(true)} />}<Guard key={view.name}>{main}</Guard></main>
+        {side && <SidePanel side={side} />}
         <PlayBar />
         {view.name !== 'player' && id && <FloatPlayer onOpen={() => go({ name: 'player' })} />}
       </> : <>

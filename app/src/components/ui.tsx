@@ -154,7 +154,9 @@ export function TrackRow({ id, num, onPlay, current, extra }: { id: string; num?
       {num !== undefined && <span className="num">{current && playing ? <span className="eq"><i /><i /><i /></span> : <span className="n">{num}</span>}<span className="pi"><Icon n={current && playing ? 'pause' : 'play'} size={16} /></span></span>}
       <span className="thumb-wrap"><Thumb id={id} w={52} />{current && playing && num === undefined && <span className="thumb-eq"><span className="eq"><i /><i /><i /></span></span>}</span>
       <span className="tt"><b>{pretty(t).song}</b><small>{pretty(t).artist}{blocked ? ' · lisible seulement sur YouTube' : ''}</small></span>
+      <span className="col-artist">{pretty(t).artist}</span>
     </button>
+    <span className="row-fav"><FavButton id={id} /></span>
     {extra}
     <div className="menu-wrap">
       <button className="iconbtn sm" onClick={() => { setAt(undefined); setMenu(!menu); }} aria-label="Plus d’options" aria-expanded={menu}><Icon n="more" size={20} /></button>

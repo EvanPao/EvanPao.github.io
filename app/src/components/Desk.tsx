@@ -1,15 +1,30 @@
-// Version ordinateur : menu latéral, barre de lecture en bas, recherche rapide (Ctrl+K).
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+// Version ordinateur : menu latéral, barre de lecture en bas, panneau latéral, recherche rapide (Ctrl+K).
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { Icon, type IconName } from './Icons';
 import { FavButton, ThemeToggle, Thumb, Wordmark, moodVars } from './ui';
-import { closePlayer, go, playlistMood, setState, trackById, useStore, useTime, type Playlist } from '../lib/store';
+import { LyricsPanel, QueuePanel } from './Panels';
+import { closePlayer, go, navBack, navForward, navState, playlistMood, toast, trackById, useStore, useTime, type Playlist } from '../lib/store';
 import { fmtTime, pretty } from '../lib/clean';
-import { cycleRepeat, next, playList, prev, seek, setVolume, toggle, toggleMute, toggleShuffle } from '../lib/player';
+import { createMine, cycleRepeat, deleteMine, next, playList, prev, removeLink, renameMine, seek, setVolume, toggle, toggleMute, toggleShuffle } from '../lib/player';
 import { coverOf, playPlaylist } from '../views';
 import { canSearchYouTube } from '../lib/yt';
 
 type W = { echo?: { pc?: boolean; mini?: () => void } };
 const pcApp = () => !!(window as unknown as W).echo?.pc;
+
+// petits réglages d'interface gardés en mémoire (menu replié, panneau de droite)
+function mini<T>(key: string, init: T) {
+  let v: T = init; try { const r = localStorage.getItem('echo:v1:' + key); if (r !== null) v = JSON.parse(r); } catch { /* */ }
+  const subs = new Set<() => void>();
+  return {
+    get: () => v,
+    set: (n: T) => { v = n; try { localStorage.setItem('echo:v1:' + key, JSON.stringify(n)); } catch { /* */ } subs.forEach((f) => f()); },
+    use: () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => v),
+  };
+}
+export type Side = 'queue' | 'lyrics' | null;
+export const sideStore = mini<Side>('side', null);
+export const slimStore = mini<boolean>('sbSlim', false);
 
 type Item = { v: string; l: string; i: IconName };
 const MAIN: Item[] = [
@@ -24,25 +39,66 @@ function useLibrary() {
     .sort((a, b) => (plays[b.p.id] || 0) - (plays[a.p.id] || 0) || a.i - b.i).map((x) => x.p), [mine, playlists, plays]);
 }
 
-export function Sidebar() {
+// Menu du clic droit sur une playlist
+function PlMenu({ p, at, onClose, onRename }: { p: Playlist; at: { x: number; y: number }; onClose: () => void; onRename: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [sure, setSure] = useState(false);
+  const isMine = p.id.startsWith('my-');
+  useEffect(() => {
+    const h = (e: Event) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    setTimeout(() => document.addEventListener('pointerdown', h)); addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', h); removeEventListener('keydown', esc); };
+  }, [onClose]);
+  useLayoutEffect(() => {
+    const el = ref.current; if (!el) return; const r = el.getBoundingClientRect();
+    el.style.left = Math.max(8, Math.min(at.x, innerWidth - r.width - 8)) + 'px'; el.style.top = Math.max(8, Math.min(at.y, innerHeight - r.height - 8)) + 'px';
+  });
+  const src = { kind: 'playlist' as const, id: p.id, title: p.title };
+  return <div className="menu glass at" ref={ref} role="menu" style={{ left: at.x, top: at.y }}>
+    <button role="menuitem" onClick={() => { playPlaylist(p); onClose(); }}><Icon n="play" size={18} />Lire</button>
+    <button role="menuitem" onClick={() => { if (p.tracks.length) playList(p.tracks.map((t) => t.id), undefined, src, true); onClose(); }}><Icon n="shuffle" size={18} />Lecture aléatoire</button>
+    <button role="menuitem" onClick={() => { go({ name: 'playlist', id: p.id }); onClose(); }}><Icon n="disc" size={18} />Ouvrir</button>
+    {isMine && <button role="menuitem" onClick={() => { onRename(); onClose(); }}><Icon n="pencil" size={18} />Renommer</button>}
+    <button role="menuitem" className={sure ? 'danger' : ''} onClick={() => {
+      if (!sure) { setSure(true); return; }
+      if (isMine) deleteMine(p.id); else removeLink(p.id);
+      toast(`« ${p.title} » ${isMine ? 'supprimée' : 'retirée d’Écho'}.`); onClose();
+    }}><Icon n="trash" size={18} />{sure ? 'Confirmer' : isMine ? 'Supprimer' : 'Retirer d’Écho'}</button>
+  </div>;
+}
+
+export function Sidebar({ slim }: { slim: boolean }) {
   const view = useStore((s) => s.view);
   const srcId = useStore((s) => s.source?.id); const playing = useStore((s) => s.playing);
   const lib = useLibrary();
+  const [menu, setMenu] = useState<{ p: Playlist; x: number; y: number } | null>(null);
+  const [edit, setEdit] = useState<string | null>(null);
   const on = (v: string) => view.name === v || (v === 'stats' && view.name === 'recap');
+  const add = () => { const id = createMine('Nouvelle playlist'); go({ name: 'playlist', id }); if (!slim) setEdit(id); };
   return <aside className="sidebar">
-    <div className="sb-logo"><Wordmark size={30} /></div>
+    <div className="sb-logo"><Wordmark size={30} />
+      <button className="sb-fold" onClick={() => slimStore.set(!slimStore.get())} title={slim ? 'Déplier le menu' : 'Replier le menu'} aria-label="Replier ou déplier le menu"><Icon n="down" size={18} /></button>
+    </div>
     <nav className="sb-nav">
       {MAIN.map((n) => <button key={n.v} className={on(n.v) ? 'on' : ''} onClick={() => goTo(n.v)} title={n.l}><Icon n={n.i} size={20} /><span>{n.l}</span></button>)}
     </nav>
     <div className="sb-head">
       <button className={view.name === 'playlists' ? 'on' : ''} onClick={() => go({ name: 'playlists' })} title="Toutes mes playlists"><Icon n="disc" size={20} /><span>Mes playlists</span></button>
+      <button className="sb-add" onClick={add} title="Nouvelle playlist" aria-label="Nouvelle playlist"><Icon n="plus" size={18} /></button>
     </div>
     <div className="sb-list">
       {lib.map((p) => {
         const cur = view.name === 'playlist' && view.id === p.id, live = srcId === p.id;
         const cover = coverOf(p);
+        if (edit === p.id) return <form key={p.id} className="sb-pl sb-edit" onSubmit={(e) => { e.preventDefault(); renameMine(p.id, (e.currentTarget.elements.namedItem('n') as HTMLInputElement).value.trim() || p.title); setEdit(null); }}>
+          <span className="thumb ph" style={{ width: 40 }} />
+          <input name="n" defaultValue={p.title} autoFocus onFocus={(e) => e.target.select()} onBlur={(e) => { renameMine(p.id, e.target.value.trim() || p.title); setEdit(null); }}
+            onKeyDown={(e) => { if (e.key === 'Escape') setEdit(null); e.stopPropagation(); }} aria-label="Nom de la playlist" />
+        </form>;
         return <button key={p.id} className={'sb-pl' + (cur ? ' on' : '') + (live ? ' live' : '')} style={moodVars(playlistMood(p))}
-          onClick={() => go({ name: 'playlist', id: p.id })} onDoubleClick={() => playPlaylist(p)} title={p.title}>
+          onClick={() => go({ name: 'playlist', id: p.id })} onDoubleClick={() => playPlaylist(p)} title={p.title}
+          onContextMenu={(e) => { e.preventDefault(); setMenu({ p, x: e.clientX, y: e.clientY }); }}>
           {cover ? <Thumb id={cover} w={40} radius={8} /> : <span className="thumb ph" style={{ width: 40 }} />}
           <span className="tt"><b>{p.title}</b><small>{p.tracks.length} titre{p.tracks.length > 1 ? 's' : ''}</small></span>
           {live && playing && <span className="eq"><i /><i /><i /></span>}
@@ -54,34 +110,68 @@ export function Sidebar() {
       <button className={view.name === 'settings' ? 'on' : ''} onClick={() => go({ name: 'settings' })} title="Réglages"><Icon n="gear" size={20} /><span>Réglages</span></button>
       <ThemeToggle />
     </div>
+    {menu && <PlMenu p={menu.p} at={menu} onClose={() => setMenu(null)} onRename={() => { if (slim) slimStore.set(false); setEdit(menu.p.id); }} />}
   </aside>;
 }
 
-// Barre du haut de la zone principale : recherche (Ctrl+K)
+// Barre du haut de la zone principale : précédent / suivant + recherche (Ctrl+K)
 export function DeskTop({ onPalette }: { onPalette: () => void }) {
   const view = useStore((s) => s.view);
   const q = view.name === 'search' ? view.q : '';
+  const nav = navState();
   return <header className="desktop-bar">
-    <div className="search glass">
+    <div className="nav-arrows">
+      <button className="iconbtn sm" disabled={!nav.back} onClick={navBack} title="Page précédente (Alt+←)" aria-label="Page précédente"><span className="rot-l"><Icon n="down" size={18} /></span></button>
+      <button className="iconbtn sm" disabled={!nav.fwd} onClick={navForward} title="Page suivante (Alt+→)" aria-label="Page suivante"><span className="rot-r"><Icon n="down" size={18} /></span></button>
+    </div>
+    {view.name !== 'search' && <div className="search glass">
       <Icon n="search" size={19} />
-      <input value={q} onFocus={() => view.name !== 'search' && setState({ view: { name: 'search', q: '' } })} onChange={(e) => setState({ view: { name: 'search', q: e.target.value } })}
+      <input value={q} onFocus={() => go({ name: 'search', q: '' })} onChange={() => {}}
         placeholder={canSearchYouTube() ? 'Chercher un titre, un artiste…' : 'Chercher dans mes playlists'} aria-label="Rechercher" />
       <button className="kbd-hint" onClick={onPalette} title="Recherche rapide">Ctrl K</button>
-    </div>
+    </div>}
   </header>;
+}
+
+// Panneau de droite : file d'attente ou paroles, sans quitter la page
+export function SidePanel({ side }: { side: Exclude<Side, null> }) {
+  return <aside className="sidepanel">
+    <div className="sp-head">
+      <div className="tabs">
+        <button className={side === 'queue' ? 'on' : ''} onClick={() => sideStore.set('queue')}>File d’attente</button>
+        <button className={side === 'lyrics' ? 'on' : ''} onClick={() => sideStore.set('lyrics')}>Paroles</button>
+      </div>
+      <button className="iconbtn sm" onClick={() => sideStore.set(null)} title="Fermer le panneau" aria-label="Fermer le panneau"><Icon n="close" size={18} /></button>
+    </div>
+    <div className="pv-panel">{side === 'queue' ? <QueuePanel /> : <LyricsPanel />}</div>
+  </aside>;
 }
 
 function Times() {
   const { t, d } = useTime();
+  const playing = useStore((s) => s.playing); const id = useStore((s) => s.queue[s.index]);
   const [drag, setDrag] = useState<number | null>(null);
+  const [tip, setTip] = useState<{ x: number; t: number } | null>(null);
   const pct = d ? ((drag ?? t) / d) * 100 : 0;
-  return <div className="pb-progress">
-    <span>{fmtTime(drag ?? t)}</span>
-    <div className="progress pb-range"><input type="range" min={0} max={d || 1} step={0.5} value={drag ?? t} aria-label="Position dans le morceau"
-      onChange={(e) => setDrag(+e.target.value)} onPointerUp={() => { if (drag !== null) seek(drag); setDrag(null); }}
-      onKeyUp={() => { if (drag !== null) seek(drag); setDrag(null); }} style={{ '--p': pct + '%' } as CSSProperties} /></div>
-    <span>{fmtTime(d)}</span>
+  const loading = !!id && !d && playing;
+  return <div className={'pb-progress' + (loading ? ' loading' : '')}>
+    <span>{d || t ? fmtTime(drag ?? t) : '–:––'}</span>
+    <div className="progress pb-range"
+      onMouseMove={(e) => { if (!d) return; const r = e.currentTarget.getBoundingClientRect(); const f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); setTip({ x: f * r.width, t: f * d }); }}
+      onMouseLeave={() => setTip(null)}>
+      {tip && <span className="pb-tip" style={{ left: tip.x }}>{fmtTime(tip.t)}</span>}
+      <input type="range" min={0} max={d || 1} step={0.5} value={drag ?? t} disabled={!d} aria-label="Position dans le morceau"
+        onChange={(e) => setDrag(+e.target.value)} onPointerUp={() => { if (drag !== null) seek(drag); setDrag(null); }}
+        onKeyUp={() => { if (drag !== null) seek(drag); setDrag(null); }} style={{ '--p': pct + '%' } as CSSProperties} /></div>
+    <span>{d ? fmtTime(d) : '–:––'}</span>
   </div>;
+}
+
+// Titre trop long : il défile doucement au survol
+function Marquee({ text }: { text: string }) {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => { const el = ref.current; if (!el) return; const over = el.scrollWidth - el.clientWidth; el.style.setProperty('--over', (over > 4 ? -over - 8 : 0) + 'px'); el.classList.toggle('scrolls', over > 4); }, [text]);
+  return <b ref={ref} className="marquee" title={text}><span>{text}</span></b>;
 }
 
 function Volume() {
@@ -100,16 +190,16 @@ export function PlayBar() {
   const shuffle = useStore((s) => s.shuffle), repeat = useStore((s) => s.repeat);
   const view = useStore((s) => s.view);
   const t = id ? trackById(id) : undefined;
-  const tab = view.name === 'player' ? view.tab ?? 'lyrics' : null;
-  const panel = (k: 'lyrics' | 'queue') => { if (tab === k) closePlayer(); else go({ name: 'player', tab: k }); };
-  return <div className="bottom playbar">
+  const tab = sideStore.use();
+  const panel = (k: 'lyrics' | 'queue') => sideStore.set(tab === k ? null : k);
+  return <div className={'bottom playbar' + (id ? '' : ' idle')}>
     <div className="pb-left">
       <button className="pb-cover" onClick={() => (view.name === 'player' ? closePlayer() : go({ name: 'player' }))} title={view.name === 'player' ? 'Réduire le lecteur' : 'Ouvrir le lecteur'} aria-label="Ouvrir le lecteur">
         {id ? <Thumb id={id} w={58} radius={10} /> : <span className="thumb ph" style={{ width: 58 }} />}
         <span className="pb-open"><Icon n={view.name === 'player' ? 'down' : 'expand'} size={18} /></span>
       </button>
       <div className="tt">
-        <b title={t ? pretty(t).song : ''}>{t ? pretty(t).song : 'Rien en lecture'}</b>
+        {t ? <Marquee text={pretty(t).song} /> : <b>Rien en lecture</b>}
         {t ? <button className="soft artist-link" onClick={() => pretty(t).artist && go({ name: 'artist', artist: pretty(t).artist.split(/,|&/)[0].trim() })}>{pretty(t).artist}</button>
           : <small className="soft">Choisis une playlist</small>}
       </div>

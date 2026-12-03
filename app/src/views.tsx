@@ -3,7 +3,7 @@ import { Icon } from './components/Icons';
 import { Controls, Empty, MoodChip, NowInfo, Progress, Thumb, TrackRow, Viz, Vinyl, moodVars } from './components/ui';
 import { LyricsPanel, QueuePanel, Tabs } from './components/Panels';
 import { PlayerSlot } from './components/PlayerHost';
-import { closePlayer, getState, go, isBlocked, moodOf, playlistMood, setState, toast, useStore, type Playlist, type Track } from './lib/store';
+import { closePlayer, getState, go, isBlocked, moodOf, playlistMood, setState, toast, trackById, useStore, type Playlist, type Track } from './lib/store';
 import { canSearchYouTube, searchYouTube } from './lib/yt';
 import { AddAllMenu, NewReleases, StatsCard } from './views2';
 import { backupNow } from './lib/data';
@@ -132,10 +132,12 @@ export function Home() {
     <div className="kicker">{dateLabel()}</div>
     <h1 className="hello serif"><span className="hello-1">{greeting()}.</span><span className="hello-2">{accent(hello)}</span></h1>
     {(pal === 'ambiance' || pal === 'pochette') && <MoodBadge mood={mood} live={!!curId} taste={taste} />}
+    <Resume />
     <DailyMix />
-    <div className="sec-head"><h2>Mes playlists</h2><button className="linkbtn" onClick={() => go({ name: 'playlists' })}>Gérer</button></div>
+    <div className="sec-head sec-pl"><h2>Mes playlists</h2><button className="linkbtn" onClick={() => go({ name: 'playlists' })}>Gérer</button></div>
     {playlists.length ? <div className="pl-row">{ordered.map((p) => <PlaylistCard key={p.id} p={p} sleeve />)}</div>
-      : <Empty title="Chargement des playlists…">Première ouverture : Écho lit tes playlists avec le lecteur YouTube.</Empty>}
+      : <><div className="pl-row skel desk-only" aria-hidden="true">{[0, 1, 2, 3, 4].map((i) => <div key={i} className="pl"><div className="thumb ph" /><i /><i className="s" /></div>)}</div>
+        <div className="phone-only"><Empty title="Chargement des playlists…">Première ouverture : Écho lit tes playlists avec le lecteur YouTube.</Empty></div></>}
     <SafariTip />
     <BackupHint />
     <RecapCard />
@@ -145,6 +147,28 @@ export function Home() {
       <div className="sec-head"><h2>Récemment écoutés</h2><button className="linkbtn" onClick={() => go({ name: 'history' })}>Historique</button></div>
       <div className="grid2">{history.slice(0, 8).map((id) => <TrackRow key={id} id={id} onPlay={() => playList(getState().history.slice(0, 40), id, { kind: 'track', title: 'Récemment écoutés' })} />)}</div>
     </>}
+  </div>;
+}
+
+// Ordinateur : « Reprendre » — les dernières playlists et les derniers sons, à relancer en un clic
+function Resume() {
+  const playlists = useStore((s) => s.playlists), mine = useStore((s) => s.mine), plays = useStore((s) => s.plays), history = useStore((s) => s.history);
+  const curSrc = useStore((s) => s.source?.id); const curId = useStore((s) => s.queue[s.index]); const playing = useStore((s) => s.playing);
+  const pls = [...mine, ...playlists].filter((p) => plays[p.id] && p.tracks.length).sort((a, b) => (plays[b.id] || 0) - (plays[a.id] || 0)).slice(0, 3);
+  const tracks = history.filter((id) => trackById(id)).slice(0, 6 - pls.length);
+  if (pls.length + tracks.length < 2) return null;
+  return <div className="resume desk-only">
+    {pls.map((p) => { const c = coverOf(p); const live = curSrc === p.id && playing; return <button key={p.id} className={'resume-tile' + (live ? ' live' : '')} onClick={() => go({ name: 'playlist', id: p.id })}>
+      {c ? <Thumb id={c} w={64} radius={0} /> : <span className="thumb ph" style={{ width: 64 }} />}
+      <span className="tt"><b>{p.title}</b><small>Playlist</small></span>
+      <span className="resume-play" role="button" aria-label={`Lire ${p.title}`} onClick={(e) => { e.stopPropagation(); playPlaylist(p); }}><Icon n="play" size={18} /></span>
+    </button>; })}
+    {tracks.map((id) => { const t = trackById(id)!; const live = curId === id && playing; return <button key={id} className={'resume-tile' + (live ? ' live' : '')}
+      onClick={() => playList(getState().history.slice(0, 40), id, { kind: 'track', title: 'Récemment écoutés' })}>
+      <Thumb id={id} w={64} radius={0} />
+      <span className="tt"><b>{pretty(t).song}</b><small>{pretty(t).artist}</small></span>
+      <span className="resume-play"><Icon n="play" size={18} /></span>
+    </button>; })}
   </div>;
 }
 
@@ -225,12 +249,13 @@ export function PlaylistView({ id }: { id: string }) {
       </div>
     </div>
     <div className="filter"><Icon n="search" size={18} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Filtrer dans « ${p.title} »`} aria-label="Filtrer" /></div>
-    {isMine && !q.trim() ? <div className="list"><Sortable count={p.tracks.length} onMove={(a, b) => moveInMine(p.id, a, b)} row={(i, handle) => {
+    <div className="list-head desk-only" aria-hidden="true"><span className="h-main"><span className="h-num">#</span><span className="h-title">Titre</span><span className="h-artist">Artiste</span></span><span className="h-end" /></div>
+    {isMine && !q.trim() ? <div className="list table"><Sortable count={p.tracks.length} onMove={(a, b) => moveInMine(p.id, a, b)} row={(i, handle) => {
       const t = p.tracks[i];
       return <TrackRow key={t.id} id={t.id} num={i + 1} current={t.id === curId && srcId === p.id} onPlay={() => playList(ids, t.id, src)}
         extra={<><button className="iconbtn sm" onClick={() => removeFromMine(p.id, t.id)} aria-label="Retirer de la playlist" title="Retirer de la playlist">✕</button>{handle}</>} />;
     }} /></div>
-    : <div className="list">{shown.map((t) => <TrackRow key={t.id} id={t.id} num={p.tracks.indexOf(t) + 1} current={t.id === curId && srcId === p.id} onPlay={() => playList(ids, t.id, src)}
+    : <div className="list table">{shown.map((t) => <TrackRow key={t.id} id={t.id} num={p.tracks.indexOf(t) + 1} current={t.id === curId && srcId === p.id} onPlay={() => playList(ids, t.id, src)}
       extra={isMine ? <button className="iconbtn sm" onClick={() => removeFromMine(p.id, t.id)} aria-label="Retirer de la playlist" title="Retirer de la playlist">✕</button> : undefined} />)}</div>}
     {shown.length === 0 && <Empty title="Aucun résultat">Essaie un autre mot.</Empty>}
   </div>;

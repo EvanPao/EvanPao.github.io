@@ -30,6 +30,7 @@ export function Settings() {
   }, [qr]);
   return <div className="view settings">
     <h1 className="title serif">Réglages</h1>
+    <SetToc />
 
     <ThemePicker />
 
@@ -151,6 +152,13 @@ function ThemePicker() {
 }
 
 // Icône de l'app sur l'écran d'accueil de l'iPhone (app 1.7 et plus)
+// Ordinateur : sommaire des réglages (clic = va à la rubrique)
+function SetToc() {
+  const [items, setItems] = useState<string[]>([]);
+  useEffect(() => { setItems([...document.querySelectorAll('.view.settings section h2')].map((h) => h.textContent || '').filter(Boolean)); }, []);
+  const jump = (t: string) => { const h = [...document.querySelectorAll('.view.settings section h2')].find((x) => x.textContent === t); h?.closest('section')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+  return <nav className="set-toc desk-only" aria-label="Rubriques">{items.map((t) => <button key={t} className="chip plain" onClick={() => jump(t)}>{t}</button>)}</nav>;
+}
 const ICONS = [{ k: '', f: 'classique', l: 'Violet' }, { k: 'AppIcon-Clair', f: 'clair', l: 'Clair' }, { k: 'AppIcon-Braise', f: 'braise', l: 'Braise' }];
 function AppIconPicker() {
   const echo = (window as unknown as { echo?: { icons?: boolean; setIcon?: (n: string) => void } }).echo;

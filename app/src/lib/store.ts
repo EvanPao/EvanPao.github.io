@@ -123,11 +123,25 @@ export function toast(text: string) {
   setTimeout(() => { if (state.toast && Date.now() - state.toast.at >= 3900) setState({ toast: null }); }, 4000);
 }
 let back: View = { name: 'home' };  // page où revenir en réduisant le lecteur
+// historique de navigation (boutons précédent / suivant sur ordinateur)
+const past: View[] = [], future: View[] = []; let navving = false;
+const fullView = (v: View) => v.name === 'player' || v.name === 'car';
 export function go(view: View) {
-  const full = (v: View) => v.name === 'player' || v.name === 'car';
-  if (full(view) && !full(state.view)) back = state.view;
+  if (fullView(view) && !fullView(state.view)) back = state.view;
+  if (!navving && !fullView(view) && !fullView(state.view) && JSON.stringify(view) !== JSON.stringify(state.view)) { past.push(state.view); if (past.length > 60) past.shift(); future.length = 0; }
   setState({ view }); window.scrollTo({ top: 0 });
 }
+export function navBack() {
+  if (fullView(state.view)) { closePlayer(); return; }
+  const v = past.pop(); if (!v) return;
+  future.push(state.view); navving = true; go(v); navving = false;
+}
+export function navForward() {
+  if (fullView(state.view)) return;
+  const v = future.pop(); if (!v) return;
+  past.push(state.view); navving = true; go(v); navving = false;
+}
+export const navState = () => ({ back: past.length > 0 || fullView(state.view), fwd: future.length > 0 && !fullView(state.view) });
 export function closePlayer() { go(back.name === 'player' || back.name === 'car' ? { name: 'home' } : back); }
 (window as unknown as { __echoDebug?: unknown }).__echoDebug = { setState, getState };
 
