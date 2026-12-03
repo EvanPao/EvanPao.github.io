@@ -11,7 +11,8 @@ targets:
     info:
       path: Echo/Info.plist
       properties:
-        CFBundleDisplayName: "Écho"
+        CFBundleDisplayName: "Echo"
+        CFBundleName: "Echo"
         CFBundleShortVersionString: "1.0"
         CFBundleVersion: "1"
         UILaunchScreen:
