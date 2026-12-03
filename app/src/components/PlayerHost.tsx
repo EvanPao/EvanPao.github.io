@@ -36,8 +36,10 @@ export function PlayerHost() {
         last = 'ghost';
         // YouTube choisit la qualité (et donc le débit audio) selon la taille du lecteur en pixels réels :
         // un lecteur invisible équivalent à du 720p donne un son nettement meilleur qu'un petit carré.
+        // iPhone : équivalent 480p (son de bonne qualité, démarrage rapide en 4G/5G, en voiture) ; PC : 720p.
         const dpr = window.devicePixelRatio || 1;
-        const w = Math.max(200, Math.round(1280 / dpr)), h = Math.max(200, Math.round(720 / dpr));
+        const ph = (window as unknown as { echo?: { ios?: boolean } }).echo?.ios ? 480 : 720;
+        const w = Math.max(200, Math.round(ph * 16 / 9 / dpr)), h = Math.max(200, Math.round(ph / dpr));
         Object.assign(el.style, { left: '0px', top: '0px', width: w + 'px', height: h + 'px', visibility: 'visible', opacity: '0', pointerEvents: 'none', zIndex: '-1' });
       }
       if (!slot && !hidden && last !== 'none') { last = 'none'; el.style.visibility = 'hidden'; }

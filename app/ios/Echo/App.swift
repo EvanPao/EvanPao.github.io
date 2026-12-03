@@ -29,6 +29,7 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private var nowTitle = "", nowArtist = "", nowId = ""
     private var artwork: MPMediaItemArtwork?
     private var artworkId = ""
+    private let keepAlive = KeepAlive()
 
     override func loadView() {
         let cfg = WKWebViewConfiguration()
@@ -74,8 +75,7 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
         guard let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
         if type == "frame" { playerFrame = message.frameInfo; return }
         if type == "media", let action = body["action"] as? String, action == "next" || action == "prev" {
-            wantPlaying = true
-            page("window.__echoMedia('\(action)')")
+            change("window.__echoMedia('\(action)')")
             return
         }
         if type == "state" {
@@ -86,7 +86,8 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
             nowArtist = body["artist"] as? String ?? ""
             nowId = body["id"] as? String ?? ""
             updateNowPlaying()
-            if !playing && wantPlaying && UIApplication.shared.applicationState != .active { resume(after: [0.2, 0.8]) }
+            if playing { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in if self?.playing == true { self?.keepAlive.stop() } } }
+            if !playing && wantPlaying && UIApplication.shared.applicationState != .active { resume(after: [0.2, 0.8, 2.0]) }
         }
     }
 
@@ -115,6 +116,19 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
         }
     }
 
+    // Changement de morceau (volant, CarPlay, écran verrouillé) : en arrière-plan, iOS peut endormir l'app
+    // pendant le court silence entre deux morceaux. Un son muet la garde éveillée le temps que le suivant démarre,
+    // et on relance le lecteur jusqu'à ce qu'il joue.
+    private func change(_ js: String) {
+        wantPlaying = true
+        if UIApplication.shared.applicationState != .active {
+            keepAlive.start()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 25) { [weak self] in self?.keepAlive.stop() }
+        }
+        page(js)
+        if UIApplication.shared.applicationState != .active { resume(after: [0.6, 1.2, 2.0, 3.0, 4.5, 6.0, 8.0, 11.0, 15.0]) }
+    }
+
     private func inPlayer(_ js: String) {
         if let f = playerFrame { web.evaluateJavaScript(js, in: f, in: .page) { _ in } }
     }
@@ -135,6 +149,7 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
         c.pauseCommand.addTarget { [weak self] _ in
             guard let self = self else { return .commandFailed }
             self.wantPlaying = false
+            self.keepAlive.stop()
             if UIApplication.shared.applicationState == .active { if self.playing { self.page("window.__echoMedia('toggle')") } }
             else { self.inPlayer("window.__echoPause && window.__echoPause()") }
             return .success
@@ -145,8 +160,8 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
             self.page("window.__echoMedia('toggle')")
             return .success
         }
-        c.nextTrackCommand.addTarget { [weak self] _ in self?.wantPlaying = true; self?.page("window.__echoMedia('next')"); return .success }
-        c.previousTrackCommand.addTarget { [weak self] _ in self?.wantPlaying = true; self?.page("window.__echoMedia('prev')"); return .success }
+        c.nextTrackCommand.addTarget { [weak self] _ in self?.change("window.__echoMedia('next')"); return .success }
+        c.previousTrackCommand.addTarget { [weak self] _ in self?.change("window.__echoMedia('prev')"); return .success }
         c.skipForwardCommand.isEnabled = false
         c.skipBackwardCommand.isEnabled = false
         c.nextTrackCommand.isEnabled = true
@@ -254,6 +269,34 @@ final class SearchHandler: NSObject, WKScriptMessageHandlerWithReply {
                 if ok, let t = text { replyHandler(t, nil) } else { replyHandler(nil, err?.localizedDescription ?? "erreur") }
             }
         }.resume()
+    }
+}
+
+// Son muet (1 s en boucle) joué seulement pendant un changement de morceau en arrière-plan.
+final class KeepAlive {
+    private var player: AVAudioPlayer?
+
+    func start() {
+        if player == nil {
+            player = try? AVAudioPlayer(data: KeepAlive.silence())
+            player?.numberOfLoops = -1
+            player?.volume = 0
+        }
+        if player?.isPlaying != true { player?.play() }
+    }
+
+    func stop() { if player?.isPlaying == true { player?.stop() } }
+
+    private static func silence() -> Data {
+        let rate: UInt32 = 8000, bytes: UInt32 = 8000 * 2
+        var d = Data()
+        let u32 = { (v: UInt32) -> [UInt8] in withUnsafeBytes(of: v.littleEndian) { Array($0) } }
+        let u16 = { (v: UInt16) -> [UInt8] in withUnsafeBytes(of: v.littleEndian) { Array($0) } }
+        d.append(contentsOf: Array("RIFF".utf8)); d.append(contentsOf: u32(36 + bytes)); d.append(contentsOf: Array("WAVE".utf8))
+        d.append(contentsOf: Array("fmt ".utf8)); d.append(contentsOf: u32(16)); d.append(contentsOf: u16(1)); d.append(contentsOf: u16(1))
+        d.append(contentsOf: u32(rate)); d.append(contentsOf: u32(rate * 2)); d.append(contentsOf: u16(2)); d.append(contentsOf: u16(16))
+        d.append(contentsOf: Array("data".utf8)); d.append(contentsOf: u32(bytes)); d.append(Data(count: Int(bytes)))
+        return d
     }
 }
 
