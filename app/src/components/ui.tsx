@@ -1,7 +1,8 @@
+import { haptic } from '../lib/feel';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Icon } from './Icons';
 import { getState, go, isBlocked, moodOf, setState, toast, trackById, useStore, useTime, type Track } from '../lib/store';
-import { MOODS, MOOD_KEYS, type Mood } from '../lib/moods';
+import { MOODS, MOOD_KEYS, MOOD_SOUL, type Mood } from '../lib/moods';
 import { colorsFor } from '../lib/themes';
 import { fmtTime, pretty, thumb } from '../lib/clean';
 import { addToMine, addToQueue, createMine, cycleRepeat, radioFrom, next, playNext, prev, seek, toggle, toggleFavorite, toggleShuffle } from '../lib/player';
@@ -34,8 +35,8 @@ export function Thumb({ id, w, radius }: { id: string; w?: number | string; q?: 
   </div>;
 }
 
-export function MoodChip({ mood, auto, onClick }: { mood: Mood; auto?: boolean; onClick?: () => void }) {
-  return <button className="chip" style={moodVars(mood)} onClick={onClick}>{auto ? 'Ambiance auto · ' : ''}{MOODS[mood].name}</button>;
+export function MoodChip({ mood, auto, onClick, soul }: { mood: Mood; auto?: boolean; onClick?: () => void; soul?: boolean }) {
+  return <button className="chip" style={moodVars(mood)} onClick={onClick}>{soul ? MOOD_SOUL[mood].title : <>{auto ? 'Ambiance auto · ' : ''}{MOODS[mood].name}</>}</button>;
 }
 
 export function ThemeToggle() {
@@ -63,9 +64,9 @@ export function Controls({ size = 'l' }: { size?: 'l' | 's' }) {
   const playing = useStore((s) => s.playing), shuffle = useStore((s) => s.shuffle), repeat = useStore((s) => s.repeat);
   return <div className={'controls ' + size}>
     <button className={'iconbtn' + (shuffle ? ' on' : '')} onClick={toggleShuffle} aria-pressed={shuffle} title="Aléatoire" aria-label="Aléatoire"><Icon n="shuffle" /></button>
-    <button className="iconbtn" onClick={prev} title="Précédent" aria-label="Précédent"><Icon n="prev" /></button>
-    <button className="play" onClick={toggle} title={playing ? 'Pause' : 'Lecture'} aria-label={playing ? 'Pause' : 'Lecture'}><Icon n={playing ? 'pause' : 'play'} size={size === 'l' ? 28 : 22} /></button>
-    <button className="iconbtn" onClick={() => next()} title="Suivant" aria-label="Suivant"><Icon n="next" /></button>
+    <button className="iconbtn" onClick={() => { haptic(); prev(); }} title="Précédent" aria-label="Précédent"><Icon n="prev" /></button>
+    <button className="play" onClick={() => { haptic('medium'); toggle(); }} title={playing ? 'Pause' : 'Lecture'} aria-label={playing ? 'Pause' : 'Lecture'}><Icon n={playing ? 'pause' : 'play'} size={size === 'l' ? 28 : 22} /></button>
+    <button className="iconbtn" onClick={() => { haptic(); next(); }} title="Suivant" aria-label="Suivant"><Icon n="next" /></button>
     <button className={'iconbtn rep' + (repeat !== 'off' ? ' on' : '')} onClick={cycleRepeat} title={repeat === 'one' ? 'Répéter ce morceau' : repeat === 'all' ? 'Répéter la liste' : 'Pas de répétition'} aria-label="Répétition">
       <Icon n="repeat" />{repeat === 'one' && <span className="one">1</span>}</button>
   </div>;
@@ -73,7 +74,13 @@ export function Controls({ size = 'l' }: { size?: 'l' | 's' }) {
 
 export function FavButton({ id }: { id: string }) {
   const fav = useStore((s) => s.favorites.includes(id));
-  return <button className={'iconbtn fav' + (fav ? ' on' : '')} onClick={() => { toggleFavorite(id); toast(fav ? 'Retiré des favoris.' : 'Ajouté aux favoris.'); }} aria-pressed={fav} aria-label={fav ? 'Retirer des favoris' : 'Ajouter aux favoris'} title="Favori"><Icon n={fav ? 'heart' : 'heartO'} /></button>;
+  const [pop, setPop] = useState(false);
+  const click = () => {
+    toggleFavorite(id);
+    if (!fav) { haptic('success'); setPop(false); requestAnimationFrame(() => setPop(true)); setTimeout(() => setPop(false), 700); }
+    else { haptic(); toast('Retiré des favoris.'); }
+  };
+  return <button className={'iconbtn fav' + (fav ? ' on' : '') + (pop ? ' pop' : '')} onClick={click} aria-pressed={fav} aria-label={fav ? 'Retirer des favoris' : 'Ajouter aux favoris'} title="Favori"><Icon n={fav ? 'heart' : 'heartO'} /></button>;
 }
 
 export function Viz({ bars = 28, height = 34 }: { bars?: number; height?: number }) {
@@ -130,7 +137,7 @@ export function TrackRow({ id, num, onPlay, current, extra }: { id: string; num?
   return <div className={'track' + (current ? ' cur' : '') + (blocked ? ' blocked' : '')} style={moodVars(m)}>
     <button className="track-main" onClick={onPlay} title={blocked ? 'Refusé hors YouTube la dernière fois : clique pour réessayer' : 'Lire'}>
       {num !== undefined && <span className="num">{current && playing ? <span className="eq"><i /><i /><i /></span> : num}</span>}
-      <Thumb id={id} w={52} />
+      <span className="thumb-wrap"><Thumb id={id} w={52} />{current && playing && num === undefined && <span className="thumb-eq"><span className="eq"><i /><i /><i /></span></span>}</span>
       <span className="tt"><b>{pretty(t).song}</b><small>{pretty(t).artist}{blocked ? ' · lisible seulement sur YouTube' : ''}</small></span>
     </button>
     {extra}
@@ -141,8 +148,12 @@ export function TrackRow({ id, num, onPlay, current, extra }: { id: string; num?
   </div>;
 }
 
-export function Empty({ title, children }: { title: string; children?: React.ReactNode }) {
-  return <div className="empty"><div className="serif" style={{ fontSize: 30 }}>{title}</div><div className="soft">{children}</div></div>;
+export function Empty({ title, children, action, art = true }: { title: string; children?: React.ReactNode; action?: { label: string; onClick: () => void }; art?: boolean }) {
+  return <div className="empty">
+    {art && <div className="empty-art" aria-hidden="true"><Vinyl size={0} spin={false} /></div>}
+    <div className="serif empty-title">{title}</div><div className="soft">{children}</div>
+    {action && <button className="btn" style={{ marginTop: 18 }} onClick={action.onClick}>{action.label}</button>}
+  </div>;
 }
 
 export function NowInfo({ big }: { big?: boolean }) {

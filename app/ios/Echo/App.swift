@@ -85,6 +85,12 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
     func userContentController(_ uc: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
         if type == "frame" { playerFrame = message.frameInfo; return }
+        if type == "haptic" { haptic(body["kind"] as? String ?? "light"); return }
+        if type == "icon" {
+            let n = body["name"] as? String ?? ""
+            if UIApplication.shared.supportsAlternateIcons { UIApplication.shared.setAlternateIconName(n.isEmpty ? nil : n) { _ in } }
+            return
+        }
         if type == "save", let name = body["name"] as? String, let text = body["text"] as? String { share(name: name, text: text); return }
         if type == "media", let action = body["action"] as? String {
             if action == "next" || action == "prev" { change("window.__echoMedia('\(action)')") }
@@ -141,6 +147,16 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
         }
         page(js)
         if UIApplication.shared.applicationState != .active { resume(after: [0.6, 1.2, 2.0, 3.0, 4.5, 6.0, 8.0, 11.0, 15.0]) }
+    }
+
+    // Petites vibrations (lecture, favori, changement de morceau)
+    private func haptic(_ kind: String) {
+        switch kind {
+        case "success": UINotificationFeedbackGenerator().notificationOccurred(.success)
+        case "medium": UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        case "select": UISelectionFeedbackGenerator().selectionChanged()
+        default: UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
     }
 
     private func inPlayer(_ js: String) {

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { haptic, morph } from './lib/feel';
 import { Icon, type IconName } from './components/Icons';
 import { FloatPlayer, PlayerHost, PlayerSlot } from './components/PlayerHost';
 import { Controls, MoodChip, NowInfo, Progress, ThemeToggle, Thumb, Vinyl, Wordmark } from './components/ui';
@@ -106,14 +107,47 @@ function Platine() {
 function Dock() {
   const id = useStore((s) => s.queue[s.index]); const playing = useStore((s) => s.playing);
   const t = id ? trackById(id) : undefined;
+  // glisser le mini-lecteur à gauche / à droite : morceau suivant / précédent
+  const row = useRef<HTMLDivElement>(null); const swiped = useRef(false);
+  useEffect(() => {
+    const el = row.current?.querySelector('.dock-info') as HTMLElement | null; if (!el) return;
+    let x0 = 0, y0 = 0, dx = 0, on = false, lock = '';
+    const start = (e: TouchEvent) => { on = true; lock = ''; dx = 0; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; el.style.transition = 'none'; swiped.current = false; };
+    const move = (e: TouchEvent) => {
+      if (!on) return;
+      const mx = e.touches[0].clientX - x0, my = e.touches[0].clientY - y0;
+      if (!lock && Math.hypot(mx, my) > 10) lock = Math.abs(mx) > Math.abs(my) ? 'x' : 'y';
+      if (lock !== 'x') return;
+      e.preventDefault(); dx = mx; swiped.current = true;
+      el.style.transform = `translateX(${dx}px)`; el.style.opacity = String(1 - Math.min(0.6, Math.abs(dx) / 260));
+    };
+    const end = () => {
+      if (!on) return; on = false;
+      el.style.transition = 'transform .32s cubic-bezier(.2,.8,.2,1), opacity .32s';
+      if (Math.abs(dx) > 70) {
+        const dir = dx < 0 ? 1 : -1;
+        el.style.transform = `translateX(${-dir * 120}%)`; el.style.opacity = '0';
+        haptic('select');
+        setTimeout(() => {
+          if (dir > 0) next(); else prev();
+          el.style.transition = 'none'; el.style.transform = `translateX(${dir * 60}%)`;
+          requestAnimationFrame(() => { el.style.transition = 'transform .38s cubic-bezier(.2,.8,.2,1), opacity .38s'; el.style.transform = ''; el.style.opacity = ''; });
+        }, 180);
+      } else { el.style.transform = ''; el.style.opacity = ''; }
+      setTimeout(() => { swiped.current = false; }, 50);
+    };
+    el.addEventListener('touchstart', start, { passive: true }); el.addEventListener('touchmove', move, { passive: false });
+    el.addEventListener('touchend', end); el.addEventListener('touchcancel', end);
+    return () => { el.removeEventListener('touchstart', start); el.removeEventListener('touchmove', move); el.removeEventListener('touchend', end); el.removeEventListener('touchcancel', end); };
+  }, []);
   return <div className="dock glass">
-    <div className="dock-row">
-      <button className="dock-info" onClick={() => go({ name: 'player' })} aria-label="Ouvrir le lecteur">
+    <div className="dock-row" ref={row}>
+      <button className="dock-info" onClick={() => { if (swiped.current) return; morph(() => go({ name: 'player' })); }} aria-label="Ouvrir le lecteur">
         {id ? <Thumb id={id} w={52} radius={8} /> : <div className="thumb ph" style={{ width: 52 }} />}
         <span className="tt"><b>{t ? pretty(t).song : 'Rien en lecture'}</b><small>{t ? pretty(t).artist : 'Choisis une playlist'}</small></span>
       </button>
-      <button className="iconbtn" onClick={toggle} aria-label={playing ? 'Pause' : 'Lecture'}><Icon n={playing ? 'pause' : 'play'} /></button>
-      <button className="iconbtn" onClick={() => next()} aria-label="Suivant"><Icon n="next" /></button>
+      <button className="iconbtn" onClick={() => { haptic(); toggle(); }} aria-label={playing ? 'Pause' : 'Lecture'}><Icon n={playing ? 'pause' : 'play'} /></button>
+      <button className="iconbtn" onClick={() => { haptic(); next(); }} aria-label="Suivant"><Icon n="next" /></button>
     </div>
     <Progress compact />
   </div>;

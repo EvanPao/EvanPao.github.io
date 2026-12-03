@@ -11,6 +11,7 @@ import { MOODS, MOOD_SOUL, dominantMood, tasteFrom, type Mood, type Taste } from
 import { fold, pretty } from './lib/clean';
 import { addLink, addSearch, moveInMine, createMine, deleteMine, playList, removeFromMine, removeLink, renameMine } from './lib/player';
 import { requestScan } from './scan';
+import { morph } from './lib/feel';
 import { wakeHint, wakeLockSupported } from './lib/wake';
 
 function greeting() {
@@ -185,11 +186,12 @@ export function PlaylistView({ id }: { id: string }) {
   const ids = p.tracks.map((t) => t.id);
   const shown = q ? p.tracks.filter((t) => fold(t.title + ' ' + t.author).includes(fold(q))) : p.tracks;
   const src = { kind: 'playlist' as const, id: p.id, title: p.title };
-  return <div className="view" style={moodVars(m)}>
+  return <div className="view pl-view" style={moodVars(m)}>
+    {cover && <div className="pl-hero-bg" aria-hidden="true"><Thumb id={cover} /></div>}
     <div className="pl-head">
       <div className={'pl-zone big' + (srcId === p.id ? ' live' : '')}>{srcId === p.id && <Vinyl size={0} spin />}{cover && <Thumb id={cover} q="hqdefault" />}</div>
       <div>
-        <div className="kicker">{isChart ? 'Classement YouTube' : isMine ? 'Créée dans Écho' : 'Playlist'} · {p.tracks.length} titre{p.tracks.length > 1 ? 's' : ''}</div>
+        <div className="kicker">{isChart ? 'Classement YouTube' : isMine ? 'Créée dans Écho' : 'Playlist'} · {p.tracks.length} titre{p.tracks.length > 1 ? 's' : ''}{m ? <> · <span className="pl-soul">{MOOD_SOUL[m].title}</span></> : null}</div>
         {edit ? <form onSubmit={(e) => { e.preventDefault(); renameMine(p.id, (e.currentTarget.elements.namedItem('n') as HTMLInputElement).value); setEdit(false); }}>
           <input name="n" className="title serif rename" defaultValue={p.title} autoFocus onBlur={(e) => { renameMine(p.id, e.target.value); setEdit(false); }} aria-label="Nom de la playlist" />
         </form> : <h1 className="title serif">{p.title}</h1>}
@@ -229,7 +231,7 @@ export function Favorites() {
         <button className="btn ghost" onClick={() => playList(favs, undefined, src, true)}><Icon n="shuffle" size={18} />Aléatoire</button>
       </div>
       <div className="list">{favs.map((id, i) => <TrackRow key={id} id={id} num={i + 1} current={id === curId} onPlay={() => playList(favs, id, src)} />)}</div>
-    </> : <Empty title="Pas encore de favoris">Touche le cœur ♡ sur un morceau pour le retrouver ici.</Empty>}
+    </> : <Empty title="Pas encore de favoris" action={{ label: 'Découvrir des sons', onClick: () => go({ name: 'discover' }) }}>Touche le cœur ♡ sur un morceau pour le retrouver ici.</Empty>}
   </div>;
 }
 
@@ -258,8 +260,43 @@ export function Search({ q }: { q: string }) {
     {q && res.tracks.length > 0 && <div className="sec-head"><h2>Dans mes playlists</h2>{web && res.tracks.length > 4 && <button className="linkbtn" onClick={() => setAll(!all)}>{all ? 'Réduire' : `Tout voir (${res.tracks.length})`}</button>}</div>}
     <div className="list">{res.tracks.slice(0, web && !all ? 4 : 200).map((id) => <TrackRow key={id} id={id} current={id === curId} onPlay={() => { addSearch(q); playList(res.tracks, id, { kind: 'search', title: `Recherche « ${q} »` }); }} />)}</div>
     {!q.trim() && <RecentSearches />}
+    {!q.trim() && <MoodTiles />}
     {web ? <WebSearch q={q} /> : q && !res.tracks.length && <Empty title="Rien trouvé">Aucun morceau de tes playlists ne correspond.</Empty>}
   </div>;
+}
+
+// Recherche vide : une tuile par ambiance, qui lance une sélection de tes sons de ce style
+function MoodTiles() {
+  const playlists = useStore((s) => s.playlists); const mine = useStore((s) => s.mine); const discover = useStore((s) => s.discover);
+  const byMood = useMemo(() => {
+    const out = new Map<Mood, string[]>(); const seen = new Set<string>();
+    for (const p of [...mine, ...playlists, ...discover]) for (const t of p.tracks) {
+      if (seen.has(t.id) || t.unavailable || isBlocked(t.id)) continue; seen.add(t.id);
+      const m = moodOf(t.id); out.set(m, [...(out.get(m) || []), t.id]);
+    }
+    return out;
+  }, [playlists, mine, discover]);
+  const web = canSearchYouTube();
+  const play = async (m: Mood) => {
+    const ids = byMood.get(m) || [];
+    if (ids.length >= 5 || !web) { if (ids.length) playList(ids, undefined, { kind: 'search', title: MOOD_SOUL[m].title }, true); return; }
+    try {
+      const r = await searchYouTube(`${MOODS[m].name} hits`);
+      setState((s) => ({ web: { ...s.web, ...Object.fromEntries(r.tracks.map((t) => [t.id, t])) } }));
+      playList([...ids, ...r.tracks.map((t) => t.id)], undefined, { kind: 'search', title: MOOD_SOUL[m].title }, true);
+    } catch { toast('Recherche indisponible pour le moment.'); }
+  };
+  return <>
+    <div className="sec-head"><h2>Ambiances</h2></div>
+    <div className="mood-tiles">{(Object.keys(MOODS) as Mood[]).map((m) => {
+      const n = byMood.get(m)?.length || 0;
+      return <button key={m} className={'mood-tile mtile-' + m} style={moodVars(m)} onClick={() => play(m)} disabled={!n && !web}>
+        <span className="mt-name">{MOODS[m].name}</span><span className="mt-soul">{MOOD_SOUL[m].title}</span>
+        <span className="mt-n">{n ? `${n} son${n > 1 ? 's' : ''}` : 'Sur YouTube'}</span>
+        {n > 0 && <span className="mt-cover"><Thumb id={byMood.get(m)![0]} w={120} /></span>}
+      </button>;
+    })}</div>
+  </>;
 }
 
 function RecentSearches() {
@@ -303,7 +340,7 @@ function WebSearch({ q }: { q: string }) {
     } catch { toast('La recherche YouTube ne répond pas. Réessaie dans un instant.'); }
     finally { setBusy(false); }
   };
-  if (!q.trim()) return getState().searches.length ? null : <Empty title="Toute la musique">Cherche un titre, un artiste ou un album : Écho le trouve sur YouTube.</Empty>;
+  if (!q.trim()) return null;
   const src = { kind: 'search' as const, title: `Recherche « ${res?.q || q} »` };
   return <>
     <div className="sec-head"><h2>Sur YouTube</h2>{busy && <span className="soft small">Recherche…</span>}</div>
@@ -351,15 +388,16 @@ export function PlayerView({ tab, wide }: { tab?: 'queue' | 'lyrics'; wide: bool
     el.addEventListener('touchend', end); el.addEventListener('touchcancel', end);
     return () => { el.removeEventListener('touchstart', start); el.removeEventListener('touchmove', move); el.removeEventListener('touchend', end); el.removeEventListener('touchcancel', end); };
   }, [wide]);
-  return <div ref={ref} className={'playerview' + (tab && !wide ? ' panel-open' : '')}>
+  return <div ref={ref} className={'playerview pm-' + m + (tab && !wide ? ' panel-open' : '')}>
+    {id && <div className="pv-backdrop" aria-hidden="true"><Thumb key={id} id={id} /></div>}
     <div className="pv-vinyl"><Vinyl size={0} /></div>
     <div className="pv-center">
       <div className="pv-top">
-        <button className="iconbtn ghost" onClick={closePlayer} aria-label="Réduire le lecteur"><Icon n="down" /></button>
+        <button className="iconbtn ghost" onClick={() => morph(closePlayer)} aria-label="Réduire le lecteur"><Icon n="down" /></button>
         <span className="kicker">{source ? <>En lecture depuis <b>{source.title}</b></> : 'Lecteur'}</span>
       </div>
       <div className="deck"><div className="deck-vinyl"><Vinyl size={0} /></div><PlayerSlot className="pv-slot" /></div>
-      <div className="row" style={{ marginTop: 22 }}>{id && <MoodChip mood={m} auto={!getState().moodOverride[id]} />}<Viz bars={18} height={22} />{wakeLockSupported() && <AwakeChip />}</div>
+      <div className="row" style={{ marginTop: 22 }}>{id && <MoodChip mood={m} auto={!getState().moodOverride[id]} soul />}<Viz bars={18} height={22} />{wakeLockSupported() && <AwakeChip />}</div>
       <NowInfo big />
       <Progress />
       <Controls />

@@ -267,7 +267,6 @@ main.solo { padding: 0 48px 48px; }
 .bottomnav button.on { color: var(--ink); }
 .bottomnav button.on .ic { color: color-mix(in srgb, var(--a) 80%, var(--ink)); }
 .app.narrow .scancard { left: 10px; right: 10px; width: auto; top: max(10px, env(safe-area-inset-top)); }
-.app.narrow .toast { bottom: calc(var(--dock-h, 340px) + 10px); }
 
 /* Lecteur sur téléphone : tout tient dans l'écran, la vidéo reste visible */
 .app.narrow.is-player main.solo { padding: 0; }
@@ -499,17 +498,17 @@ main > .view { animation: enter .3s cubic-bezier(.2, .8, .2, 1); }
 @keyframes eq { from { height: 25%; } to { height: 100%; } }
 
 /* Mouvements du fond (seulement pendant la musique) */
-@keyframes drift   { 0% { transform: translate3d(0,0,0) rotate(0); } 50% { transform: translate3d(3%, 2%, 0) rotate(4deg); } 100% { transform: translate3d(0,0,0) rotate(0); } }
-@keyframes breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
-@keyframes sway    { 0%, 100% { transform: translateX(-2%) rotate(-2deg); } 50% { transform: translateX(2%) rotate(2deg); } }
-@keyframes flicker { 0%, 100% { opacity: var(--mesh); } 47% { opacity: calc(var(--mesh) * 1.25); } 50% { opacity: calc(var(--mesh) * .85); } 53% { opacity: calc(var(--mesh) * 1.2); } }
+/* Mouvements lents, seulement des translations (le flou n'est pas recalculé : pas de tremblement sur iPhone) */
+@keyframes drift   { 0%, 100% { transform: translate3d(0,0,0); } 50% { transform: translate3d(2.5%, 1.5%, 0); } }
+.app[class*=' m-'] .mesh { will-change: transform; backface-visibility: hidden; }
+@keyframes sway    { 0%, 100% { transform: translate3d(-2%,0,0); } 50% { transform: translate3d(2%,0,0); } }
 
 /* RAP — nocturne, brut : grain marqué, mot surligné au marqueur, fond qui respire comme une basse */
 .m-rap .grain { opacity: .11; }
 .m-rap .hello-1 { letter-spacing: -.04em; }
 .m-rap .accent { font-style: normal; color: var(--ink); background: linear-gradient(transparent 58%, color-mix(in srgb, var(--a) 70%, transparent) 58%, color-mix(in srgb, var(--a) 70%, transparent) 90%, transparent 90%); padding: 0 .08em; }
 .m-rap .mesh { filter: blur(55px); }
-.m-rap.playing .mesh { animation: breathe 2.6s ease-in-out infinite; }
+.m-rap.playing .mesh { animation: drift 16s ease-in-out infinite; }
 .m-rap .mood-badge { border-radius: 8px; }
 
 /* ROCK — électrique : décalage d'impression rouge/ambre, grain fort, angles plus vifs */
@@ -517,7 +516,7 @@ main > .view { animation: enter .3s cubic-bezier(.2, .8, .2, 1); }
 .m-rock .accent { font-style: normal; color: var(--a); text-shadow: 2px 2px 0 color-mix(in srgb, var(--b) 75%, transparent); display: inline-block; transform: skewX(-6deg); }
 .m-rock .hello-1 { letter-spacing: -.035em; }
 .m-rock .mesh { filter: blur(45px); }
-.m-rock.playing .mesh { animation: flicker 3.2s steps(1) infinite; }
+.m-rock.playing .mesh { animation: drift 14s ease-in-out infinite reverse; }
 .m-rock .mood-badge { border-radius: 4px; }
 
 /* SOUL — velours : halo chaud autour du mot, fond très doux qui dérive lentement */
@@ -528,14 +527,14 @@ main > .view { animation: enter .3s cubic-bezier(.2, .8, .2, 1); }
 /* POP — lumineuse : mot en dégradé, couleurs vives, bulles qui flottent */
 .m-pop .accent { font-style: normal; background: linear-gradient(95deg, var(--a), var(--b)); -webkit-background-clip: text; background-clip: text; color: transparent; padding-right: .05em; }
 .m-pop .mesh { opacity: calc(var(--mesh) * 1.3); }
-.m-pop.playing .mesh { animation: drift 9s ease-in-out infinite; }
+.m-pop.playing .mesh { animation: drift 14s ease-in-out infinite; }
 
 /* ÉLECTRO — nuit blanche : néon, lignes de balayage, macarons lumineux */
 .m-electro .accent { color: var(--a); text-shadow: 0 0 16px color-mix(in srgb, var(--a) 75%, transparent), 0 0 40px color-mix(in srgb, var(--b) 45%, transparent); }
 .m-electro .grain { opacity: .07; background-image: repeating-linear-gradient(0deg, rgba(255,255,255,.07) 0 1px, transparent 1px 3px); mix-blend-mode: overlay; }
 .m-electro .vinyl::before { box-shadow: 0 0 20px color-mix(in srgb, var(--a) 65%, transparent); }
 .m-electro.night .mesh { opacity: 1; }
-.m-electro.playing .mesh { animation: breathe 1.9s ease-in-out infinite; }
+.m-electro.playing .mesh { animation: drift 12s linear infinite; }
 
 /* CHILL — au ralenti : flou profond, soulignement en vague, tout dérive très lentement */
 .m-chill .accent { text-decoration: underline wavy color-mix(in srgb, var(--a) 70%, transparent); text-decoration-thickness: 2px; text-underline-offset: .18em; }
@@ -552,9 +551,104 @@ main > .view { animation: enter .3s cubic-bezier(.2, .8, .2, 1); }
 /* LATINO — soleil : mot en dégradé chaud, fond qui balance comme une danse */
 .m-latino .accent { background: linear-gradient(95deg, var(--a), var(--b)); -webkit-background-clip: text; background-clip: text; color: transparent; padding-right: .06em; }
 .m-latino .mesh { opacity: calc(var(--mesh) * 1.2); }
-.m-latino.playing .mesh { animation: sway 4s ease-in-out infinite; }
+.m-latino.playing .mesh { animation: sway 14s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
   .app[class*=' m-'] .mesh, .playing .mb-eq i { animation: none !important; }
   .app { transition: none; }
+}
+
+/* ================= Finitions design ================= */
+/* Messages : bandeau fin en haut de l'écran, jamais sur les boutons */
+.toast { top: max(12px, calc(env(safe-area-inset-top) + 8px)); bottom: auto; transform: translate(-50%, -24px); border-radius: 16px; padding: 11px 18px; font-size: 14px; line-height: 1.35;
+  background: color-mix(in srgb, var(--solid) 88%, transparent); color: var(--ink); border: 1px solid var(--cardline); box-shadow: 0 10px 30px rgba(0,0,0,.18);
+  backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4); width: max-content; z-index: 80; }
+.toast.show { transform: translate(-50%, 0); }
+
+/* Lecteur : la pochette floutée remplit l'écran derrière tout */
+.playerview { isolation: isolate; }
+.pv-backdrop { position: absolute; inset: -12%; z-index: -1; pointer-events: none; opacity: .55; filter: blur(60px) saturate(1.5); transform: translateZ(0); }
+.pv-backdrop .thumb { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; background: none; }
+.pv-backdrop .thumb img { width: 100%; height: 100%; object-fit: cover; transform: none !important; }
+.pv-backdrop .thumb img.ok { animation: fadein 1s ease both; }
+.app.day .pv-backdrop { opacity: .38; }
+.playerview::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(transparent 35%, color-mix(in srgb, var(--bg) 70%, transparent)); }
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+
+/* Pochette plus grande sur téléphone ; le vinyle sort de la pochette pendant la lecture */
+.app.narrow .playerview .yt-slot.cover { width: 84%; }
+.app.narrow .pv-center .deck-vinyl { width: 70%; transform: translate(-50%, 34%); transition: transform .7s cubic-bezier(.2,.9,.25,1.15); }
+.app.narrow.playing .pv-center .deck-vinyl { transform: translate(-50%, 0); }
+.pv-vinyl { transition: transform .8s cubic-bezier(.2,.9,.25,1.1), opacity .6s; transform: translateX(14%); }
+.playing .pv-vinyl { transform: none; }
+
+/* Transition mini-lecteur → lecteur : la pochette grandit */
+.dock .thumb { view-transition-name: np-cover; }
+.playerview .yt-slot.cover { view-transition-name: np-cover; }
+::view-transition-group(np-cover) { animation-duration: .42s; animation-timing-function: cubic-bezier(.2,.8,.2,1); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .3s; }
+
+/* Le lecteur prend la personnalité de l'ambiance */
+.pm-rap .yt-slot.cover { box-shadow: 0 30px 70px rgba(0,0,0,.45); }
+.pm-rap .yt-slot.cover::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: .18; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.pm-rock .yt-slot.cover { border-radius: 8px; box-shadow: 8px 8px 0 color-mix(in srgb, var(--a) 80%, transparent), 0 24px 50px rgba(0,0,0,.35); }
+.pm-soul .yt-slot.cover { box-shadow: 0 0 0 1px rgba(255,255,255,.12), 0 30px 90px color-mix(in srgb, var(--a) 45%, transparent); }
+.pm-pop .yt-slot.cover { border-radius: 34px; box-shadow: -14px 18px 50px color-mix(in srgb, var(--a) 45%, transparent), 14px 24px 60px color-mix(in srgb, var(--b) 45%, transparent); }
+.pm-electro .yt-slot.cover { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--a) 80%, transparent), 0 0 40px color-mix(in srgb, var(--a) 55%, transparent), 0 0 90px color-mix(in srgb, var(--b) 35%, transparent); }
+.pm-chill .yt-slot.cover { border-radius: 30px; box-shadow: 0 40px 100px rgba(0,0,0,.25); }
+.pm-chanson .yt-slot.cover { border-radius: 6px; border: 7px solid #f7f2e8; box-shadow: 0 22px 50px rgba(0,0,0,.3); }
+.pm-latino .yt-slot.cover { box-shadow: 0 0 0 3px transparent, 0 26px 70px color-mix(in srgb, var(--a) 50%, transparent); outline: 3px solid color-mix(in srgb, var(--b) 70%, transparent); outline-offset: 5px; }
+.pm-electro .nowinfo b, .pm-electro .now-title { text-shadow: 0 0 22px color-mix(in srgb, var(--a) 55%, transparent); }
+
+/* Cœur qui éclate */
+.iconbtn.fav { position: relative; }
+.iconbtn.fav.pop .ic { animation: heartpop .5s cubic-bezier(.2,.9,.3,1.4); }
+.iconbtn.fav.pop::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--a); animation: heartring .6s ease-out forwards; pointer-events: none; }
+@keyframes heartpop { 0% { transform: scale(.6); } 55% { transform: scale(1.35); } 100% { transform: scale(1); } }
+@keyframes heartring { from { transform: scale(.6); opacity: .9; } to { transform: scale(1.7); opacity: 0; } }
+
+/* Égaliseur sur la pochette du son en cours */
+.thumb-wrap { position: relative; flex: none; display: inline-flex; }
+.thumb-eq { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.42); border-radius: 10px; }
+.thumb-eq .eq i { background: #fff; }
+
+/* Pages vides */
+.empty { text-align: center; padding: 34px 12px 40px; }
+.empty-art { width: 128px; margin: 0 auto 18px; opacity: .9; animation: rise .6s cubic-bezier(.2,.8,.2,1) both; }
+.empty-art .vinyl { width: 100%; }
+.empty-title { font-size: 30px; margin-bottom: 6px; }
+
+/* Haut de page playlist : pochette floutée en fond */
+.pl-view { position: relative; isolation: isolate; }
+.pl-hero-bg { position: absolute; z-index: -1; left: -24px; right: -24px; top: -90px; height: 520px; pointer-events: none; opacity: .5; filter: blur(50px) saturate(1.5);
+  -webkit-mask-image: linear-gradient(#000 40%, transparent); mask-image: linear-gradient(#000 40%, transparent); }
+.pl-hero-bg .thumb { width: 100%; height: 100%; aspect-ratio: auto; background: none; }
+.pl-hero-bg .thumb img { width: 100%; height: 100%; object-fit: cover; transform: none !important; }
+.app.day .pl-hero-bg { opacity: .35; }
+.pl-soul { color: color-mix(in srgb, var(--a) 75%, var(--ink)); font-weight: 600; }
+
+/* Tuiles d'ambiance (recherche) */
+.mood-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; margin-bottom: 30px; }
+.mood-tile { position: relative; overflow: hidden; text-align: left; width: 100%; align-items: stretch; justify-self: stretch; border-radius: 20px; padding: 14px 14px 12px; min-height: 108px; display: flex; flex-direction: column; color: #fff;
+  background: linear-gradient(135deg, var(--a), color-mix(in srgb, var(--b) 85%, #000)); box-shadow: 0 10px 28px color-mix(in srgb, var(--a) 28%, transparent); transition: transform .15s; }
+.mood-tile:active { transform: scale(.97); }
+.mood-tile:disabled { opacity: .45; }
+.mt-name { white-space: nowrap; font-family: 'Instrument Serif', serif; font-size: 26px; line-height: 1; position: relative; z-index: 1; }
+.mt-soul { font-size: 12.5px; opacity: .9; margin-top: 4px; position: relative; z-index: 1; max-width: 70%; }
+.mt-n { margin-top: auto; font-size: 12px; font-weight: 600; opacity: .85; position: relative; z-index: 1; }
+.mt-cover { position: absolute; right: -14px; bottom: -10px; width: 74px; transform: rotate(18deg); box-shadow: -6px 6px 18px rgba(0,0,0,.3); border-radius: 10px; overflow: hidden; }
+.mt-cover .thumb { width: 74px !important; border-radius: 10px; }
+
+/* Icône de l'app */
+.set-sub { font-size: 15px; margin: 22px 0 10px; }
+.app-icons { display: flex; gap: 14px; flex-wrap: wrap; }
+.app-icon { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.app-icon img { width: 62px; height: 62px; border-radius: 15px; box-shadow: 0 6px 16px rgba(0,0,0,.18); outline: 2.5px solid transparent; outline-offset: 3px; transition: outline-color .2s; }
+.app-icon.on img { outline-color: var(--a); }
+.app-icon small { font-size: 12px; color: var(--soft); }
+
+@media (prefers-reduced-motion: reduce) {
+  .iconbtn.fav.pop .ic, .iconbtn.fav.pop::after, .empty-art { animation: none !important; }
+  .app.narrow .pv-center .deck-vinyl, .pv-vinyl { transition: none; }
 }

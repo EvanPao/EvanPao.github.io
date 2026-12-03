@@ -96,7 +96,22 @@ function ThemePicker() {
         <b>{t.name}</b><small>{t.line}</small>
       </button>;
     })}</div>
+    <AppIconPicker />
   </section>;
+}
+
+// Icône de l'app sur l'écran d'accueil de l'iPhone (app 1.7 et plus)
+const ICONS = [{ k: '', f: 'classique', l: 'Classique' }, { k: 'AppIcon-Nuit', f: 'nuit', l: 'Nuit' }, { k: 'AppIcon-Neon', f: 'neon', l: 'Néon' }, { k: 'AppIcon-Or', f: 'or', l: 'Disque d’or' }];
+function AppIconPicker() {
+  const echo = (window as unknown as { echo?: { icons?: boolean; setIcon?: (n: string) => void } }).echo;
+  const [cur, setCur] = useState(() => { try { return localStorage.getItem('echo:v1:icon') || ''; } catch { return ''; } });
+  if (!echo?.icons) return null;
+  return <>
+    <h3 className="set-sub">Icône de l’app</h3>
+    <div className="app-icons">{ICONS.map((i) => <button key={i.f} className={'app-icon' + (cur === i.k ? ' on' : '')} aria-pressed={cur === i.k}
+      onClick={() => { echo.setIcon?.(i.k); setCur(i.k); try { localStorage.setItem('echo:v1:icon', i.k); } catch { /* */ } }}>
+      <img src={`/icons/alt/${i.f}.png`} alt="" /><small>{i.l}</small></button>)}</div>
+  </>;
 }
 
 // ---------- Stats ----------
