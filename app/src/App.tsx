@@ -211,6 +211,12 @@ export default function App() {
     return () => { document.removeEventListener('visibilitychange', vis); removeEventListener('online', net); removeEventListener('offline', net); clearInterval(pr); };
   }, []);
   const notify = useStore((s) => s.notify);
+  // app PC : le mini-lecteur prend les couleurs de la musique en cours
+  useEffect(() => {
+    const e = (window as unknown as { echo?: { setTheme?: (a: string, b: string) => void } }).echo; if (!e?.setTheme) return;
+    const t = setTimeout(() => { const el = document.querySelector('.app'); if (!el) return; const cs = getComputedStyle(el); e.setTheme!(cs.getPropertyValue('--a').trim(), cs.getPropertyValue('--b').trim()); }, 900);
+    return () => clearTimeout(t);
+  });
   // app PC : le mini-lecteur affiche et règle le volume
   const volume = useStore((s) => s.volume), muted = useStore((s) => s.muted);
   useEffect(() => { (window as unknown as { echo?: { setVol?: (v: number, m: boolean) => void } }).echo?.setVol?.(volume, muted); }, [volume, muted]);

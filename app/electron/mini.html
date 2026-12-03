@@ -17,18 +17,20 @@
   .row { display: flex; align-items: center; gap: 2px; -webkit-app-region: no-drag; }
   button { -webkit-app-region: no-drag; background: none; border: 0; color: inherit; cursor: pointer; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; transition: background .15s, transform .1s; padding: 0; }
   button:hover { background: rgba(255,255,255,.12); } button:active { transform: scale(.9); }
-  .play { width: 38px; height: 38px; background: linear-gradient(135deg, #ff4f7b, #ff8a3d); color: #fff; box-shadow: 0 6px 16px -4px rgba(255,79,123,.65); margin: 0 2px; }
-  .play:hover { background: linear-gradient(135deg, #ff6b90, #ffa05c); }
+  :root { --a: #ff4f7b; --b: #ff8a3d; }
+  .play { width: 38px; height: 38px; background: linear-gradient(135deg, var(--a), var(--b)); color: #fff; box-shadow: 0 6px 16px -4px color-mix(in srgb, var(--a) 70%, transparent); margin: 0 2px; transition: box-shadow .6s, transform .1s; }
+  .play:hover { filter: brightness(1.12); }
+  .card { box-shadow: 0 10px 28px rgba(0,0,0,.5), inset 0 0 0 1px color-mix(in srgb, var(--a) 30%, rgba(255,255,255,.08)), inset 0 1px 0 rgba(255,255,255,.08); }
   svg { width: 19px; height: 19px; fill: currentColor; display: block; }
   .vol { display: flex; align-items: center; gap: 4px; margin-left: auto; padding-left: 6px; }
   .vol button { width: 30px; height: 30px; }
   .vol.off button { color: #ff7a8a; }
   input[type=range] { -webkit-appearance: none; appearance: none; width: 78px; height: 18px; background: transparent; cursor: pointer; margin: 0; --p: 100%; }
-  input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(90deg, #ff5c80 var(--p), rgba(255,255,255,.2) var(--p)); }
+  input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(90deg, var(--a) var(--p), rgba(255,255,255,.2) var(--p)); }
   input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: #fff; margin-top: -4px; box-shadow: 0 1px 4px rgba(0,0,0,.5); transform: scale(0); transition: transform .15s; }
   .vol:hover input[type=range]::-webkit-slider-thumb { transform: scale(1); }
   .bar { position: absolute !important; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,.1); z-index: 2; }
-  .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ff4f7b, #ff8a3d); border-radius: 0 3px 3px 0; transition: width 1s linear; }
+  .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--a), var(--b)); border-radius: 0 3px 3px 0; transition: width 1s linear; }
   .cover { position: relative; }
   .eq { position: absolute; left: 7px; bottom: 7px; display: none; gap: 2px; align-items: flex-end; height: 12px; }
   .playing .eq { display: flex; }
@@ -75,6 +77,8 @@
   addEventListener('pointerup', () => { dragging = false; });
   vol.addEventListener('input', () => { showVol(+vol.value, false); clearTimeout(sendT); sendT = setTimeout(() => window.mini.cmd('vol:' + vol.value), 30); });
   window.mini.onVol((v) => showVol(v.v, v.muted)); showVol(100, false);
+  // couleurs de la musique en cours (même thème que la fenêtre principale)
+  window.mini.onTheme((t) => { document.documentElement.style.setProperty('--a', t.a); document.documentElement.style.setProperty('--b', t.b); });
   // progression
   let lastId = ''; let pos = { t: 0, d: 0, at: Date.now() }, playing = false;
   const draw = () => { const t = pos.t + (playing ? (Date.now() - pos.at) / 1000 : 0); $('pr').style.width = (pos.d ? Math.min(100, (t / pos.d) * 100) : 0) + '%'; };

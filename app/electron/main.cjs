@@ -10,7 +10,7 @@ const { installPlayer } = require('./player-net.cjs');
 const alive = () => !!win && !win.isDestroyed() && !win.webContents.isDestroyed();
 let win = null, tray = null, quitting = false, told = false;
 let now = { playing: false, title: '', artist: '', id: '' }, blocker = -1;
-let vol = { v: 100, muted: false };
+let vol = { v: 100, muted: false }, theme = null;
 let mini = null, prefs = { notify: true }, update = null, lastNotified = '';
 const REPO = 'EvanPao/EvanPao.github.io';
 const EXE = process.env.PORTABLE_EXECUTABLE_FILE || '';
@@ -138,8 +138,7 @@ async function createWindow() {
   const send = (a) => alive() && win.webContents.send('echo-media', a);
   // Fermer la fenêtre ne quitte pas Écho : la musique continue, l'app reste près de l'horloge (zone de notification).
   const show = () => { if (!alive()) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); };
-  const small = nativeImage.createFromPath(path.join(__dirname, '..', 'dist', 'icons', 'icon-small.png'));
-  tray = new Tray((small.isEmpty() ? nativeImage.createFromPath(ICON) : small).resize({ width: 32, height: 32 }));
+  tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 32, height: 32 }));
   tray.setToolTip('Écho');
   const menu = () => tray.setContextMenu(Menu.buildFromTemplate([
     { label: now.title ? (now.playing ? '♪ ' : '❚❚ ') + now.title.slice(0, 60) : 'Écho', enabled: false },
@@ -195,7 +194,7 @@ async function createWindow() {
     }, 1500);
     mini.on('closed', () => clearInterval(keep));
     mini.loadFile(path.join(__dirname, 'mini.html'));
-    mini.once('ready-to-show', () => { mini.showInactive(); mini.webContents.send('mini-state', now); mini.webContents.send('mini-vol', vol); });
+    mini.once('ready-to-show', () => { mini.showInactive(); mini.webContents.send('mini-state', now); mini.webContents.send('mini-vol', vol); if (theme) mini.webContents.send('mini-theme', theme); });
     mini.on('moved', () => { try { const [x, y] = mini.getPosition(); fs.writeFileSync(miniFile, JSON.stringify({ x, y })); } catch { /* */ } });
     mini.on('closed', () => { mini = null; });
   }
@@ -224,6 +223,10 @@ async function createWindow() {
   const bg = (on) => { if (alive()) win.webContents.send('echo-bg', on); };
   win.on('minimize', () => bg(true)); win.on('hide', () => bg(true)); win.on('restore', () => bg(false)); win.on('show', () => bg(false));
   // position de lecture pour le mini-lecteur
+  // couleurs du thème (celles de la musique en cours) pour le mini-lecteur
+  const okColor = (c) => typeof c === 'string' && c.length < 60 && /^[#a-z0-9(),.%\s-]+$/i.test(c);
+  ipcMain.removeAllListeners('echo-theme');
+  ipcMain.on('echo-theme', (_e, a, b) => { if (!okColor(a) || !okColor(b)) return; theme = { a, b }; if (mini && !mini.isDestroyed()) mini.webContents.send('mini-theme', theme); });
   ipcMain.removeAllListeners('echo-vol');
   ipcMain.on('echo-vol', (_e, v, muted) => { vol = { v: Math.max(0, Math.min(100, +v || 0)), muted: !!muted }; if (mini && !mini.isDestroyed()) mini.webContents.send('mini-vol', vol); });
   ipcMain.removeAllListeners('echo-progress');
