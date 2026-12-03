@@ -11,22 +11,26 @@ const BLOCK = [
 
 const SKIPPER = `(() => {
   if (window.__echoSkip) return; window.__echoSkip = true;
-  setInterval(() => {
+  const tick = () => {
     const p = document.querySelector('.html5-video-player'); if (!p) return;
     const v = p.querySelector('video');
     // une vraie pub : classe « ad-showing » ET module de pub présent dans le lecteur
     const ad = p.classList.contains('ad-showing') && !!p.querySelector('.ytp-ad-player-overlay, .ytp-ad-player-overlay-layout, .ytp-ad-text, .ytp-ad-preview-container, .video-ads .ytp-ad-module > *');
     if (ad && v) {
       if (!v.muted) { v.muted = true; v.__echoMuted = true; }
+      if (v.playbackRate !== 16) { v.playbackRate = 16; v.__echoFast = true; }
       if (isFinite(v.duration) && v.duration > 0 && v.duration < 180) v.currentTime = v.duration;
     } else if (v) {
-      // plus de pub : on remet toujours le son et la vitesse normale (même si la vidéo a changé entre-temps)
+      // plus de pub : son et vitesse normale tout de suite (même si la vidéo a changé entre-temps)
       if (v.__echoMuted) { v.muted = false; v.__echoMuted = false; }
-      if (v.playbackRate !== 1 && v.playbackRate === 16) v.playbackRate = 1;
+      if (v.__echoFast) { v.playbackRate = 1; v.__echoFast = false; }
     }
-    document.querySelectorAll('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button').forEach((b) => b.click());
-    document.querySelectorAll('.ytp-ad-overlay-close-button').forEach((b) => b.click());
-  }, 300);
+    document.querySelectorAll('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, .ytp-ad-overlay-close-button').forEach((b) => b.click());
+  };
+  // réagit dès que le lecteur change d'état (pub qui commence / finit), plus une vérification régulière
+  const watch = () => { const p = document.querySelector('.html5-video-player'); if (p && !p.__echoObs) { p.__echoObs = true; new MutationObserver(tick).observe(p, { attributes: true, attributeFilter: ['class'], childList: true, subtree: true }); } };
+  setInterval(() => { watch(); tick(); }, 250);
+  document.addEventListener('loadedmetadata', tick, true);
 })();`;
 
 function installAdBlock(win) {

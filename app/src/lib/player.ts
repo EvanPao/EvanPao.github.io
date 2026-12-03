@@ -103,14 +103,17 @@ function loadNow(id: string) {
 // Filet de sécurité : si le son ne démarre pas, on relance (lecture, puis rechargement à l'endroit où il en était)
 function armWatch(id: string) {
   wantPlay = Date.now(); clearTimeout(watch);
+  // YouTube en train de charger (3) = on patiente, sans jamais relancer (sinon le son coupe et repart plus tard).
+  // On n'agit que si le lecteur est resté arrêté sans charger : non démarré (-1), prêt (5) ou en pause (2).
   const check = (n: number) => {
     watch = window.setTimeout(() => {
       if (!wantPlay || getState().queue[getState().index] !== id || !player?.getPlayerState) return;
       const st = player.getPlayerState();
-      if (st === 1) return; // ça joue
+      if (st === 1 || st === 0) return; // ça joue (ou c'est fini)
+      if (st === 3) { if (n < 12) check(n); return; } // ça charge : on revient voir plus tard
       if (n === 0) { player.playVideo(); check(1); }
       else if (n === 1) { const t = player.getCurrentTime?.() || 0; player.loadVideoById({ videoId: id, startSeconds: t }); check(2); }
-    }, n === 0 ? 4000 : 6000);
+    }, n === 0 ? 2500 : 5000);
   };
   check(0);
 }
