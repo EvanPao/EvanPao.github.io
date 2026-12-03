@@ -8,6 +8,7 @@
 |---|---|
 | **iPhone** | Ouvre l'adresse de ton app (`https://evanpao.github.io`) dans **Safari**, puis Partager → **« Sur l'écran d'accueil »**. Écho s'ouvre ensuite comme une vraie app, sans le PC. |
 | **PC Windows** | Double-clique sur `Echo-1.0.0-Windows-portable.exe` (rien à installer). L'app ouvre la version en ligne : elle se met à jour toute seule (sans Internet, elle ouvre sa copie intégrée). La première fois, Windows peut afficher « Windows a protégé votre ordinateur » : clique sur **Informations complémentaires → Exécuter quand même** (l'app n'est pas signée, c'est normal pour une app perso). |
+| **iPhone, vraie app** | Sans pubs, en arrière-plan et sur l'écran verrouillé : installe `Echo.ipa` avec SideStore (gratuit, renouvellement tous les 7 jours depuis le téléphone). Guide pas à pas : `https://evanpao.github.io/iphone.html`. |
 | **N'importe quel navigateur** | La même adresse `https://evanpao.github.io` fonctionne aussi sur un ordinateur. |
 
 **Mises à jour :** sur iPhone comme sur PC, Écho se met à jour tout seul à chaque ouverture. Rien à réinstaller.
@@ -84,6 +85,7 @@ npm run scan         # relit playlists.links.json -> public/playlists.json et di
 node scripts/set-pin.cjs 1234   # change le code d'accès
 ```
 
+- `ios/` : l'app iPhone (Swift, WKWebView + bloqueur + lecture en arrière-plan). Elle est fabriquée par GitHub (`.github/workflows/ios.yml`, Mac fourni par GitHub) dans `Echo.ipa` à la racine du site.
 - `playlists.links.json` contient les liens de tes playlists.
 - `discover.links.json` liste les classements YouTube de la zone Découvrir.
 - `public/playlists.json` est le cache des morceaux (titres via oEmbed, liste via le lecteur officiel).

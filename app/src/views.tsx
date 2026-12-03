@@ -193,6 +193,11 @@ export function PhoneView() {
         <li><b>Ajoute Écho à l’écran d’accueil :</b><br />iPhone (Safari) : bouton Partager → « Sur l’écran d’accueil ».<br />Android (Chrome) : menu ⋮ → « Ajouter à l’écran d’accueil ».</li>
         <li>Écho marche ensuite tout seul sur le téléphone, <b>sans le PC</b>.</li>
       </ol>
+      <div className="card glass" style={{ padding: 18, marginTop: 4 }}>
+        <b>La vraie app iPhone : sans pubs, en arrière-plan, écran verrouillé</b>
+        <p className="soft small" style={{ margin: '6px 0 12px' }}>À installer une fois avec SideStore (gratuit), puis à renouveler tous les 7 jours depuis le téléphone.</p>
+        <a className="btn" href="/iphone.html" target="_blank" rel="noreferrer"><Icon n="phone" size={18} />Guide d’installation</a>
+      </div>
     </div>
   </div>;
 }
@@ -292,6 +297,7 @@ function SafariTip() {
     <div className="row" style={{ marginTop: 12 }}>
       {app && <a className="btn" href={'x-safari-' + location.origin + '/'}><Icon n="ext" size={18} />Ouvrir dans Safari</a>}
       <button className="btn ghost" onClick={() => setOpen(!open)}>{open ? 'Masquer' : 'Comment faire'}</button>
+      <a className="btn ghost" href="/iphone.html" target="_blank" rel="noreferrer">Vraie app iPhone</a>
     </div>
     {open && <ol className="steps small">
       <li>Installe <a href="https://apps.apple.com/app/ublock-origin-lite/id6745342698" target="_blank" rel="noreferrer"><b>uBlock Origin Lite</b></a> (gratuit) depuis l’App Store.</li>

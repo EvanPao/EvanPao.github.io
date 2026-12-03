@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<title>Installer Écho sur iPhone</title>
+<link rel="icon" href="/icons/favicon.png" type="image/png" />
+<style>
+  :root { --ink: #17151a; --soft: #686370; --bg: #f8f6f3; --card: #fff; --a: #e8735a; --line: rgba(20,18,24,.1); }
+  @media (prefers-color-scheme: dark) { :root { --ink: #f5f2ee; --soft: #a19ca6; --bg: #0b0a0e; --card: #1a181e; --line: rgba(255,255,255,.09); } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 80px; }
+  header { display: flex; align-items: center; gap: 16px; margin-bottom: 8px; }
+  header img { width: 64px; height: 64px; border-radius: 15px; }
+  h1 { font-size: 30px; margin: 0; letter-spacing: -.01em; }
+  h2 { font-size: 20px; margin: 38px 0 6px; }
+  .soft { color: var(--soft); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px 20px; margin: 14px 0; }
+  ol { padding-left: 22px; margin: 8px 0 0; } li { margin: 10px 0; }
+  .btn { display: inline-block; background: var(--ink); color: var(--bg); text-decoration: none; padding: 12px 20px; border-radius: 999px; font-weight: 600; margin: 6px 0; }
+  .where { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--a) 18%, transparent); color: color-mix(in srgb, var(--a) 70%, var(--ink)); margin-right: 6px; }
+  b.path { white-space: nowrap; }
+  .note { border-left: 4px solid var(--a); padding: 4px 0 4px 14px; margin: 16px 0; }
+  a { color: inherit; }
+</style>
+</head>
+<body>
+<main>
+  <header><img src="/icons/apple-touch-icon.png" alt="" /><div><h1>Installer Écho sur iPhone</h1><div class="soft">La vraie app : sans pubs, en arrière-plan, sur l'écran verrouillé.</div></div></header>
+
+  <div class="card">
+    <b>Ce qu'il te faut :</b> ton iPhone, un câble USB, un PC Windows (ou un Mac), ton identifiant Apple et environ 20 minutes. Tout est gratuit.<br />
+    <span class="soft">Écho est installé avec <b>SideStore</b>, qui installe des apps hors App Store avec un compte Apple gratuit. L'app doit être renouvelée tous les 7 jours, depuis le téléphone, en 30 secondes.</span>
+  </div>
+
+  <h2>1. Sur l'iPhone, avant de commencer</h2>
+  <ol>
+    <li><span class="where">iPhone</span>Installe <b>LocalDevVPN</b> depuis l'App Store (gratuit). C'est un petit VPN local qui sert seulement à SideStore pour installer et renouveler les apps.</li>
+    <li><span class="where">iPhone</span>Active le <b>Mode développeur</b> : <b class="path">Réglages → Confidentialité et sécurité → Mode développeur</b>, puis redémarre quand l'iPhone le demande. <span class="soft">Si l'option n'est pas encore là, elle apparaîtra après l'étape 6 : reviens l'activer à ce moment-là.</span></li>
+  </ol>
+
+  <h2>2. Sur le PC : installer SideStore</h2>
+  <ol start="3">
+    <li><span class="where">PC</span>Installe <b>iTunes</b> (Microsoft Store ou site d'Apple). Il sert seulement à ce que Windows reconnaisse l'iPhone.</li>
+    <li><span class="where">PC</span>Télécharge et installe <b>iloader</b> (version <b>.msi</b>) : <a href="https://docs.sidestore.io/docs/installation/install" target="_blank" rel="noreferrer">docs.sidestore.io → Install</a>.</li>
+    <li><span class="where">PC + iPhone</span>Branche l'iPhone en USB, déverrouille-le et touche <b>Se fier à cet ordinateur</b>.</li>
+    <li><span class="where">PC</span>Ouvre iloader, connecte-toi avec ton identifiant Apple (le mot de passe respecte les majuscules), choisis ton iPhone puis <b>Install SideStore (Stable)</b>.</li>
+  </ol>
+
+  <h2>3. Sur l'iPhone : activer SideStore</h2>
+  <ol start="7">
+    <li><span class="where">iPhone</span><b class="path">Réglages → Général → VPN et gestion de l'appareil</b> → ton identifiant Apple → <b>Faire confiance</b>.</li>
+    <li><span class="where">iPhone</span>Ouvre <b>LocalDevVPN</b> et touche <b>Connect</b>.</li>
+    <li><span class="where">iPhone</span>Ouvre <b>SideStore</b>, connecte-toi avec le même identifiant Apple, puis touche le compteur <b>7 DAYS</b> pour finir la configuration.</li>
+  </ol>
+  <p class="soft">Le PC ne sert plus après cette étape.</p>
+
+  <h2>4. Installer Écho</h2>
+  <ol start="10">
+    <li><span class="where">iPhone</span>Dans <b>Safari</b>, télécharge l'app : <br /><a class="btn" href="/Echo.ipa" download>Télécharger Echo.ipa</a><br /><span class="soft">Le fichier arrive dans l'app Fichiers → Téléchargements.</span></li>
+    <li><span class="where">iPhone</span>LocalDevVPN toujours connecté, ouvre <b>SideStore → My Apps</b>, touche <b>+</b> en haut et choisis <b>Echo.ipa</b>.</li>
+    <li><span class="where">iPhone</span>L'icône <b>Écho</b> apparaît sur l'écran d'accueil. Ouvre-la : pas de code à taper dans l'app.</li>
+  </ol>
+
+  <h2>Tous les 7 jours (30 secondes)</h2>
+  <div class="card">
+    <ol>
+      <li>Ouvre <b>LocalDevVPN</b> → <b>Connect</b>.</li>
+      <li>Ouvre <b>SideStore → My Apps</b> → <b>Refresh All</b>.</li>
+    </ol>
+    <p class="soft" style="margin-bottom:0">Si tu dépasses 7 jours, Écho ne s'ouvre plus : refais simplement ces 2 étapes. Ne laisse pas expirer SideStore lui-même, sinon il faudra repasser par le PC (étape 6).</p>
+  </div>
+
+  <h2>Les mises à jour d'Écho</h2>
+  <p>L'app charge Écho en ligne : les nouveautés (design, fonctions, playlists) arrivent <b>toutes seules</b>, sans réinstaller. Seules les rares modifications de l'app elle-même demandent de retélécharger <b>Echo.ipa</b> et de refaire l'étape 11.</p>
+
+  <h2>Ce que fait l'app</h2>
+  <ul>
+    <li><b>Pubs :</b> bloquées et passées automatiquement (certaines peuvent encore passer si YouTube change son lecteur).</li>
+    <li><b>Arrière-plan :</b> la musique continue quand tu quittes l'app ou verrouilles l'écran, avec les commandes sur l'écran verrouillé et dans le centre de contrôle.</li>
+    <li>Tes favoris et ton historique sont propres à l'app (séparés de Safari).</li>
+  </ul>
+  <p class="note">Usage personnel uniquement : le blocage des pubs et la lecture en arrière-plan sont contraires aux conditions d'utilisation de YouTube.</p>
+
+  <h2>En cas de souci</h2>
+  <ul>
+    <li><b>SideStore refuse d'installer ou de renouveler :</b> vérifie que LocalDevVPN est connecté et que tu es en Wi-Fi.</li>
+    <li><b>« Développeur non approuvé » :</b> refais l'étape 7.</li>
+    <li><b>Écho s'ouvre mais reste blanc :</b> vérifie ta connexion Internet ; l'app réessaie toute seule.</li>
+  </ul>
+  <p class="soft">Guide officiel de SideStore : <a href="https://docs.sidestore.io/docs/installation/prerequisites" target="_blank" rel="noreferrer">docs.sidestore.io</a></p>
+</main>
+</body>
+</html>
