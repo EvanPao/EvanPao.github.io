@@ -5,6 +5,10 @@ import { FavButton, ThemeToggle, Thumb, Wordmark, moodVars } from './ui';
 import { LyricsPanel, QueuePanel } from './Panels';
 import { closePlayer, go, navBack, navForward, navState, playlistMood, toast, trackById, useStore, useTime, type Playlist } from '../lib/store';
 import { fmtTime, pretty } from '../lib/clean';
+import { addManyToMine, toggleFavorite } from '../lib/player';
+import { clearSel, dropZone, useSelection } from '../lib/select';
+import { AddAllMenu } from '../views2';
+import { getState, setState } from '../lib/store';
 import { createMine, cycleRepeat, deleteMine, next, playList, prev, removeLink, renameMine, seek, setVolume, toggle, toggleMute, toggleShuffle } from '../lib/player';
 import { coverOf, playPlaylist } from '../views';
 import { canSearchYouTube } from '../lib/yt';
@@ -68,6 +72,40 @@ function PlMenu({ p, at, onClose, onRename }: { p: Playlist; at: { x: number; y:
   </div>;
 }
 
+// morceaux lâchés sur une playlist, les favoris ou la file d'attente
+function dropMine(p: Playlist, ids: string[]) {
+  const fresh = ids.filter((id) => !p.tracks.some((t) => t.id === id));
+  if (!fresh.length) { toast(`Déjà dans « ${p.title} ».`); return; }
+  addManyToMine(p.id, fresh); clearSel();
+}
+function dropFavs(ids: string[]) {
+  const fresh = ids.filter((id) => !getState().favorites.includes(id));
+  fresh.forEach((id) => toggleFavorite(id)); clearSel();
+  toast(fresh.length ? `${fresh.length} morceau${fresh.length > 1 ? 'x' : ''} ajouté${fresh.length > 1 ? 's' : ''} aux favoris.` : 'Déjà dans tes favoris.');
+}
+function dropQueue(ids: string[]) {
+  if (!getState().queue.length) { playList(ids, ids[0], { kind: 'track', title: 'Sélection' }); clearSel(); return; }
+  const fresh = ids.filter((id) => !getState().queue.includes(id));
+  setState((s) => ({ queue: [...s.queue, ...fresh] })); clearSel();
+  toast(fresh.length ? `${fresh.length} morceau${fresh.length > 1 ? 'x' : ''} ajouté${fresh.length > 1 ? 's' : ''} à la file d’attente.` : 'Déjà dans la file d’attente.');
+}
+
+// Barre qui apparaît quand plusieurs morceaux sont sélectionnés (Ctrl+clic, Maj+clic)
+export function SelBar() {
+  const sel = useSelection(); const view = useStore((s) => s.view.name);
+  useEffect(() => { clearSel(); }, [view]);
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') clearSel(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
+  if (!sel.length) return null;
+  return <div className="selbar" role="toolbar" aria-label="Morceaux sélectionnés">
+    <b>{sel.length} sélectionné{sel.length > 1 ? 's' : ''}</b>
+    <button className="btn sm" onClick={() => { const ids = [...sel]; clearSel(); playList(ids, ids[0], { kind: 'track', title: 'Sélection' }); }}><Icon n="play" size={16} />Lire</button>
+    <button className="btn ghost sm" onClick={() => dropQueue([...sel])}><Icon n="queue" size={16} />À la file</button>
+    <AddAllMenu ids={sel} label="Playlist" />
+    <button className="btn ghost sm" onClick={() => dropFavs([...sel])}><Icon n="heart" size={16} />Favoris</button>
+    <button className="iconbtn sm" onClick={clearSel} title="Annuler la sélection (Échap)" aria-label="Annuler la sélection">✕</button>
+  </div>;
+}
+
 export function Sidebar({ slim }: { slim: boolean }) {
   const view = useStore((s) => s.view);
   const srcId = useStore((s) => s.source?.id); const playing = useStore((s) => s.playing);
@@ -81,11 +119,11 @@ export function Sidebar({ slim }: { slim: boolean }) {
       <button className="sb-fold" onClick={() => slimStore.set(!slimStore.get())} title={slim ? 'Déplier le menu' : 'Replier le menu'} aria-label="Replier ou déplier le menu"><Icon n="down" size={18} /></button>
     </div>
     <nav className="sb-nav">
-      {MAIN.map((n) => <button key={n.v} className={on(n.v) ? 'on' : ''} onClick={() => goTo(n.v)} title={n.l}><Icon n={n.i} size={20} /><span>{n.l}</span></button>)}
+      {MAIN.map((n) => <button key={n.v} className={on(n.v) ? 'on' : ''} onClick={() => goTo(n.v)} title={n.l} {...(n.v === 'favorites' ? dropZone(dropFavs) : {})}><Icon n={n.i} size={20} /><span>{n.l}</span></button>)}
     </nav>
     <div className="sb-head">
       <button className={view.name === 'playlists' ? 'on' : ''} onClick={() => go({ name: 'playlists' })} title="Toutes mes playlists"><Icon n="disc" size={20} /><span>Mes playlists</span></button>
-      <button className="sb-add" onClick={add} title="Nouvelle playlist" aria-label="Nouvelle playlist"><Icon n="plus" size={18} /></button>
+      <button className="sb-add" onClick={add} title="Nouvelle playlist (ou dépose des morceaux ici)" aria-label="Nouvelle playlist" {...dropZone((ids) => { const id = addManyToMine(null, ids, 'Nouvelle playlist'); go({ name: 'playlist', id }); })}><Icon n="plus" size={18} /></button>
     </div>
     <div className="sb-list">
       {lib.map((p) => {
@@ -98,6 +136,7 @@ export function Sidebar({ slim }: { slim: boolean }) {
         </form>;
         return <button key={p.id} className={'sb-pl' + (cur ? ' on' : '') + (live ? ' live' : '')} style={moodVars(playlistMood(p))}
           onClick={() => go({ name: 'playlist', id: p.id })} onDoubleClick={() => playPlaylist(p)} title={p.title}
+          {...(p.id.startsWith('my-') ? dropZone((ids) => dropMine(p, ids)) : {})}
           onContextMenu={(e) => { e.preventDefault(); setMenu({ p, x: e.clientX, y: e.clientY }); }}>
           {cover ? <Thumb id={cover} w={40} radius={8} /> : <span className="thumb ph" style={{ width: 40 }} />}
           <span className="tt"><b>{p.title}</b><small>{p.tracks.length} titre{p.tracks.length > 1 ? 's' : ''}</small></span>
@@ -135,7 +174,7 @@ export function DeskTop({ onPalette }: { onPalette: () => void }) {
 
 // Panneau de droite : file d'attente ou paroles, sans quitter la page
 export function SidePanel({ side }: { side: Exclude<Side, null> }) {
-  return <aside className="sidepanel">
+  return <aside className="sidepanel" {...dropZone(dropQueue)}>
     <div className="sp-head">
       <div className="tabs">
         <button className={side === 'queue' ? 'on' : ''} onClick={() => sideStore.set('queue')}>File d’attente</button>
@@ -153,7 +192,7 @@ function Times() {
   const [drag, setDrag] = useState<number | null>(null);
   const [tip, setTip] = useState<{ x: number; t: number } | null>(null);
   const pct = d ? ((drag ?? t) / d) * 100 : 0;
-  const loading = !!id && !d && playing;
+  const loading = useStore((s) => s.loading) || (!!id && !d && playing);
   return <div className={'pb-progress' + (loading ? ' loading' : '')}>
     <span>{d || t ? fmtTime(drag ?? t) : '–:––'}</span>
     <div className="progress pb-range"
@@ -186,7 +225,7 @@ function Volume() {
 }
 
 export function PlayBar() {
-  const id = useStore((s) => s.queue[s.index]); const playing = useStore((s) => s.playing);
+  const id = useStore((s) => s.queue[s.index]); const playing = useStore((s) => s.playing); const busy = useStore((s) => s.loading);
   const shuffle = useStore((s) => s.shuffle), repeat = useStore((s) => s.repeat);
   const view = useStore((s) => s.view);
   const t = id ? trackById(id) : undefined;
@@ -209,7 +248,7 @@ export function PlayBar() {
       <div className="controls s">
         <button className={'iconbtn' + (shuffle ? ' on' : '')} onClick={toggleShuffle} aria-pressed={shuffle} title="Aléatoire" aria-label="Aléatoire"><Icon n="shuffle" size={19} /></button>
         <button className="iconbtn" onClick={prev} title="Précédent (Ctrl+←)" aria-label="Précédent"><Icon n="prev" size={20} /></button>
-        <button className="play" onClick={toggle} title={playing ? 'Pause (Espace)' : 'Lecture (Espace)'} aria-label={playing ? 'Pause' : 'Lecture'}><Icon n={playing ? 'pause' : 'play'} size={22} /></button>
+        <button className={'play' + (busy ? ' busy' : '')} onClick={toggle} title={playing || busy ? 'Pause (Espace)' : 'Lecture (Espace)'} aria-label={playing || busy ? 'Pause' : 'Lecture'}><Icon n={playing || busy ? 'pause' : 'play'} size={22} /></button>
         <button className="iconbtn" onClick={() => next()} title="Suivant (Ctrl+→)" aria-label="Suivant"><Icon n="next" size={20} /></button>
         <button className={'iconbtn rep' + (repeat !== 'off' ? ' on' : '')} onClick={cycleRepeat} title={repeat === 'one' ? 'Répéter ce morceau' : repeat === 'all' ? 'Répéter la liste' : 'Pas de répétition'} aria-label="Répétition">
           <Icon n="repeat" size={19} />{repeat === 'one' && <span className="one">1</span>}</button>
@@ -218,7 +257,7 @@ export function PlayBar() {
     </div>
     <div className="pb-right">
       <button className={'iconbtn sm' + (tab === 'lyrics' ? ' on' : '')} onClick={() => panel('lyrics')} title="Paroles" aria-label="Paroles"><Icon n="mic" size={19} /></button>
-      <button className={'iconbtn sm' + (tab === 'queue' ? ' on' : '')} onClick={() => panel('queue')} title="File d’attente" aria-label="File d’attente"><Icon n="queue" size={19} /></button>
+      <button className={'iconbtn sm' + (tab === 'queue' ? ' on' : '')} onClick={() => panel('queue')} title="File d’attente" aria-label="File d’attente" {...dropZone(dropQueue)}><Icon n="queue" size={19} /></button>
       <Volume />
       {pcApp() && <button className="iconbtn sm" onClick={() => (window as unknown as W).echo?.mini?.()} title="Mini-lecteur (Ctrl+M)" aria-label="Mini-lecteur"><Icon n="mini" size={19} /></button>}
     </div>

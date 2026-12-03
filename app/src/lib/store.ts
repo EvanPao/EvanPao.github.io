@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { guessMood, dominantMood, type Mood } from './moods';
 import { channelName } from './clean';
+import { flushSync } from 'react-dom';
 
 export type Track = { id: string; title: string; author: string; unavailable?: boolean };
 export type Playlist = { id: string; title: string; author?: string; seed?: string | null; tracks: Track[]; scannedAt?: string; error?: string };
@@ -23,6 +24,8 @@ export type State = {
   radio: boolean;                  // fin de file : continuer avec des sons similaires
   carAuto: boolean;                // mode voiture automatique en CarPlay
   backupAt: number;                // date de la dernière sauvegarde
+  light: boolean;                  // mode léger (PC) : pas de préchargement, de flous ni d'animations
+  loading: boolean;                // un son est demandé mais pas encore audible
   dataSaver: boolean;              // économie de données en 4G/5G
   volume: number;                  // 0–100 (PC / ordinateur)
   muted: boolean;
@@ -48,12 +51,19 @@ export type State = {
 };
 
 const LS = 'echo:v1:';
-const persisted: (keyof State)[] = ['links', 'favorites', 'moodOverride', 'blocked', 'history', 'pasted', 'theme', 'keepAwake', 'extra', 'mine', 'plays', 'searches', 'log', 'radio', 'carAuto', 'backupAt', 'palette', 'dataSaver', 'volume', 'muted', 'notify', 'shuffle', 'repeat', 'queue', 'index', 'base', 'source'];
+const persisted: (keyof State)[] = ['links', 'favorites', 'moodOverride', 'blocked', 'history', 'pasted', 'theme', 'keepAwake', 'extra', 'mine', 'plays', 'searches', 'log', 'radio', 'carAuto', 'backupAt', 'palette', 'dataSaver', 'light', 'volume', 'muted', 'notify', 'shuffle', 'repeat', 'queue', 'index', 'base', 'source'];
 
 function load<T>(k: string, d: T): T {
   try { const v = localStorage.getItem(LS + k); return v ? (JSON.parse(v) as T) : d; } catch { return d; }
 }
 
+const PC = !!(window as unknown as { echo?: { pc?: boolean } }).echo?.pc;
+// app PC : on rouvre sur la dernière page affichée
+function lastView(): View {
+  if (!PC) return { name: 'home' };
+  try { const v = JSON.parse(localStorage.getItem(LS + 'lastView') || 'null') as View | null; if (v && typeof v.name === 'string' && !['player', 'car', 'recap', 'search'].includes(v.name)) return v; } catch { /* */ }
+  return { name: 'home' };
+}
 let state: State = {
   playlists: load('playlists', []),
   discover: load('discover', []), keepAwake: load('keepAwake', false), extra: load('extra', {}), mine: load('mine', []), searches: load('searches', []), log: load('log', []), radio: load('radio', true), carAuto: load('carAuto', true), backupAt: load('backupAt', 0), palette: load('palette', 'ambiance'), dataSaver: load('dataSaver', false), volume: load('volume', 100), muted: load('muted', false), notify: load('notify', true), cellular: false, plays: load('plays', (() => { const src = load<State['source']>('source', null); return src?.kind === 'playlist' && src.id ? { [src.id]: 1 } : {}; })()), web: {},
@@ -63,7 +73,8 @@ let state: State = {
   shuffle: load('shuffle', false), repeat: load('repeat', 'all' as Repeat), playing: false, ready: false,
   favorites: load('favorites', []), moodOverride: load('moodOverride', {}), blocked: (() => { const b = load<Record<string, number> | string[]>('blocked', {}); return Array.isArray(b) ? {} : b; })(),
   history: load('history', []), pasted: load('pasted', {}), theme: load('theme', 'auto' as ThemePref),
-  view: { name: 'home' }, toast: null, scanning: null, thumbColor: null,
+  light: load('light', false), loading: false,
+  view: lastView(), toast: null, scanning: null, thumbColor: null,
 };
 
 const subs = new Set<() => void>();
@@ -129,6 +140,12 @@ const fullView = (v: View) => v.name === 'player' || v.name === 'car';
 export function go(view: View) {
   if (fullView(view) && !fullView(state.view)) back = state.view;
   if (!navving && !fullView(view) && !fullView(state.view) && JSON.stringify(view) !== JSON.stringify(state.view)) { past.push(state.view); if (past.length > 60) past.shift(); future.length = 0; }
+  if (PC) try { localStorage.setItem(LS + 'lastView', JSON.stringify(view)); } catch { /* */ }
+  // PC : la pochette « s'envole » entre la barre du bas et le grand lecteur
+  const vt = (document as unknown as { startViewTransition?: (f: () => void) => unknown }).startViewTransition;
+  if (PC && vt && !state.light && view.name !== 'car' && state.view.name !== 'car' && fullView(view) !== fullView(state.view) && !document.hidden && innerWidth > 900) {
+    try { vt.call(document, () => { flushSync(() => setState({ view })); window.scrollTo({ top: 0 }); }); return; } catch { /* repli ci-dessous */ }
+  }
   setState({ view }); window.scrollTo({ top: 0 });
 }
 export function navBack() {

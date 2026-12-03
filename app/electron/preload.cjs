@@ -45,6 +45,9 @@ contextBridge.exposeInMainWorld('echo', {
   setState: (playing, title, artist, id) => ipcRenderer.send('echo-state', { playing: !!playing, title: String(title || ''), artist: String(artist || ''), id: String(id || '') }),
   setPref: (k, v) => ipcRenderer.send('echo-pref', String(k), v),
   mini: () => ipcRenderer.send('echo-mini'),
+  mem: () => ipcRenderer.invoke('echo-mem'),
+  onBg: (cb) => ipcRenderer.on('echo-bg', (_e, on) => cb(!!on)),
+  setProgress: (t, d) => ipcRenderer.send('echo-progress', +t || 0, +d || 0),
   restart: () => ipcRenderer.send('echo-restart'),
 });
 }

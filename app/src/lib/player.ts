@@ -1,6 +1,6 @@
 // Lecteur YouTube officiel (IFrame Player API) + file d'attente.
 // Le lecteur est toujours visible, à sa taille standard, avec ses propres commandes.
-import { getState, isBlocked, remember, setState, setTime, toast, trackById, type Playlist, type Track } from './store';
+import { getState, isBlocked, saving, remember, setState, setTime, toast, trackById, type Playlist, type Track } from './store';
 import { playlistIdFromLink, pretty } from './clean';
 import { canSearchYouTube, mixFor } from './yt';
 
@@ -38,18 +38,21 @@ export async function mountPlayer(el: HTMLElement) {
         if (p !== player) { try { p.getIframe().style.cssText += ';position:absolute;left:0;top:0'; } catch { /* */ } return; }
         setState({ ready: true }); applyVolume();
         if (pendingId) { const id = pendingId; pendingId = null; player.loadVideoById(id); armWatch(id); }
+        else if (preOn() && first) { try { priming = true; player.mute(); player.loadVideoById({ videoId: first, startSeconds: opts.playerVars.start || 0 }); setTimeout(() => { priming = false; }, 15000); } catch { priming = false; } }
         // PC : un second lecteur, muet, prépare le son suivant pour qu'il démarre tout de suite
-        if (PRE && !spare) setTimeout(() => { if (spare) return; const t2 = document.createElement('div'); el.appendChild(t2); spare = make(t2, { width: '100%', height: '100%', playerVars: { ...opts.playerVars, start: undefined } }); }, 1500);
+        if (preOn() && !spare) setTimeout(() => { if (spare) return; const t2 = document.createElement('div'); el.appendChild(t2); spare = make(t2, { width: '100%', height: '100%', playerVars: { ...opts.playerVars, start: undefined } }); }, 1500);
       },
       onStateChange: (e: any) => {
         const st = e.data;
         if (p !== player) { if (st === 1) { try { p.pauseVideo(); } catch { /* */ } } return; } // le lecteur de réserve charge puis attend
-        if (st === 1) { setState({ playing: true }); logStart(); retried = ''; applyVolume(); }
+        if (priming) { if (st === 1) { priming = false; try { p.pauseVideo(); } catch { /* */ } } return; } // premier son préparé en silence à l'ouverture
+        if (st === 1) { setState({ playing: true, loading: false }); logStart(); retried = ''; applyVolume(); }
+        if ((st === 2 || st === 0) && getState().loading) setState({ loading: false });
         if (st === 2 && wantPlay && Date.now() - wantPlay > 1500) { wantPlay = 0; clearTimeout(watch); } // vraie pause
         if (st === 2 || st === 0 || st === -1 || st === 5) setState({ playing: false });
         if (st === 0) onEnded();
       },
-      onError: (e: any) => { if (p !== player) { spareId = ''; return; } onError(e.data); },
+      onError: (e: any) => { if (p !== player) { spareId = ''; return; } if (priming) { priming = false; return; } setState({ loading: false }); onError(e.data); },
     },
   }); return p; };
   player = make(target, opts);
@@ -102,7 +105,7 @@ function loadNow(id: string) {
   const go = () => {
     if (getState().queue[getState().index] !== id) return;
     lastLoad = Date.now();
-    hoverId = '';
+    hoverId = ''; priming = false;
     const sw = takeSpare(id); if (sw) { armWatch(id); return; }
     if (player?.loadVideoById && getState().ready) { player.loadVideoById(id); armWatch(id); } else pendingId = id;
   };
@@ -112,9 +115,12 @@ function loadNow(id: string) {
 
 // ---------- PC : le son suivant (ou celui que la souris survole) est chargé à l'avance dans un second lecteur muet ----------
 const PRE = !!(window as unknown as { echo?: { pc?: boolean } }).echo?.pc;
+// préchargement : jamais en mode léger ni en économie de données
+const preOn = () => PRE && !getState().light && !saving();
+let priming = false;
 let spare: any = null; let spareId = ''; let hoverId = ''; let hoverTimer: number | undefined;
 function preload() {
-  if (!PRE || !spare?.__ready || !player?.getPlayerState) return;
+  if (!preOn() || !spare?.__ready || !player?.getPlayerState) return;
   const s = getState(); const cur = s.queue[s.index];
   let id = hoverId;
   if (!id) { if (player.getPlayerState() !== 1 || s.repeat === 'one') return; const i = step(s.index, 1, true); id = i === null ? '' : s.queue[i]; }
@@ -134,7 +140,7 @@ function takeSpare(id: string): boolean {
 }
 // survol d'un morceau (PC) : on le prépare, un clic le lance alors sans attente
 export function prewarm(id: string | null) {
-  if (!PRE) return;
+  if (!preOn()) return;
   clearTimeout(hoverTimer);
   if (!id) { hoverId = ''; return; }
   hoverTimer = window.setTimeout(() => { hoverId = id; preload(); }, 160);
@@ -184,7 +190,7 @@ function loadIndex(i: number) {
   flushLog(); loads++;
   setState((st) => ({ index: i, history: [id, ...st.history.filter((h) => h !== id)].slice(0, 40) }));
   setTime(0, 0);
-  retried = '';
+  retried = ''; setState({ loading: true });
   loadNow(id);
   // dernier morceau de la file : on prépare la suite à l'avance (pas de blanc, même téléphone verrouillé)
   if (getState().radio && getState().repeat !== 'one' && atEnd()) setTimeout(() => { if (atEnd()) extendWithRadio(); }, 4000);
@@ -256,7 +262,7 @@ export function next(auto = false) {
 }
 function next2(auto: boolean) {
   const i = step(getState().index, 1, auto);
-  if (i === null) { player?.stopVideo?.(); setState({ playing: false }); return; }
+  if (i === null) { player?.stopVideo?.(); setState({ playing: false, loading: false }); return; }
   loadIndex(i);
 }
 export function prev() {
@@ -266,8 +272,8 @@ export function prev() {
 export function toggle() {
   const id = getState().queue[getState().index];
   if (!player?.getPlayerState) { if (id) pendingId = id; return; }
-  const st = player.getPlayerState();
-  if (st === 1 || (st === 3 && getState().playing)) { wantPlay = 0; clearTimeout(watch); player.pauseVideo(); setState({ playing: false }); return; }
+  const st = player.getPlayerState(); priming = false;
+  if (st === 1 || (st === 3 && (getState().playing || getState().loading))) { wantPlay = 0; clearTimeout(watch); player.pauseVideo(); setState({ playing: false, loading: false }); return; }
   if (!id) return;
   if (st === 5 || st === -1 || st === 0) { const t = st === 0 ? 0 : player.getCurrentTime?.() || 0; player.loadVideoById({ videoId: id, startSeconds: t }); }
   else player.playVideo();

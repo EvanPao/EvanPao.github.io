@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { thumbColor } from './lib/color';
 import { Icon } from './components/Icons';
 import { Controls, Empty, MoodChip, NowInfo, Progress, Thumb, TrackRow, Viz, Vinyl, moodVars } from './components/ui';
 import { LyricsPanel, QueuePanel, Tabs } from './components/Panels';
@@ -9,7 +10,7 @@ import { AddAllMenu, NewReleases, StatsCard } from './views2';
 import { backupNow } from './lib/data';
 import { MOODS, MOOD_SOUL, dominantMood, tasteFrom, type Mood, type Taste } from './lib/moods';
 import { fold, pretty } from './lib/clean';
-import { addLink, addSearch, moveInMine, createMine, deleteMine, playList, removeFromMine, removeLink, renameMine } from './lib/player';
+import { addLink, addSearch, moveInMine, createMine, prewarm, deleteMine, playList, removeFromMine, removeLink, renameMine } from './lib/player';
 import { requestScan } from './scan';
 import { morph } from './lib/feel';
 import { Sortable } from './components/Sortable';
@@ -58,10 +59,12 @@ const dateLabel = () => new Date().toLocaleDateString('fr-FR', { weekday: 'long'
 
 export const coverOf = (p: Playlist) => (p.tracks.find((t) => !isBlocked(t.id) && !t.unavailable) || p.tracks[0])?.id;
 export const playPlaylist = (p: Playlist) => { if (p.tracks.length) playList(p.tracks.map((t) => t.id), undefined, { kind: 'playlist', id: p.id, title: p.title }, false); };
+// ordinateur : le son est préparé dès que la souris s'arrête sur un bouton de lecture
+const warm = (id?: string) => ({ onPointerEnter: (e: React.PointerEvent) => { if (id && e.pointerType === 'mouse') prewarm(id); }, onPointerLeave: () => prewarm(null) });
 // ordinateur : bouton lecture qui apparaît au survol de la pochette
 function HoverPlay({ p }: { p: Playlist }) {
   if (!p.tracks.length) return null;
-  return <span className="hover-play" role="button" tabIndex={-1} aria-label={`Lire ${p.title}`} title="Lire"
+  return <span className="hover-play" role="button" tabIndex={-1} aria-label={`Lire ${p.title}`} title="Lire" {...warm(coverOf(p))}
     onClick={(e) => { e.stopPropagation(); playPlaylist(p); }}><Icon n="play" size={22} /></span>;
 }
 
@@ -161,9 +164,9 @@ function Resume() {
     {pls.map((p) => { const c = coverOf(p); const live = curSrc === p.id && playing; return <button key={p.id} className={'resume-tile' + (live ? ' live' : '')} onClick={() => go({ name: 'playlist', id: p.id })}>
       {c ? <Thumb id={c} w={64} radius={0} /> : <span className="thumb ph" style={{ width: 64 }} />}
       <span className="tt"><b>{p.title}</b><small>Playlist</small></span>
-      <span className="resume-play" role="button" aria-label={`Lire ${p.title}`} onClick={(e) => { e.stopPropagation(); playPlaylist(p); }}><Icon n="play" size={18} /></span>
+      <span className="resume-play" role="button" aria-label={`Lire ${p.title}`} {...warm(c)} onClick={(e) => { e.stopPropagation(); playPlaylist(p); }}><Icon n="play" size={18} /></span>
     </button>; })}
-    {tracks.map((id) => { const t = trackById(id)!; const live = curId === id && playing; return <button key={id} className={'resume-tile' + (live ? ' live' : '')}
+    {tracks.map((id) => { const t = trackById(id)!; const live = curId === id && playing; return <button key={id} className={'resume-tile' + (live ? ' live' : '')} {...warm(id)}
       onClick={() => playList(getState().history.slice(0, 40), id, { kind: 'track', title: 'Récemment écoutés' })}>
       <Thumb id={id} w={64} radius={0} />
       <span className="tt"><b>{pretty(t).song}</b><small>{pretty(t).artist}</small></span>
@@ -213,6 +216,10 @@ export function PlaylistView({ id }: { id: string }) {
   const curId = useStore((s) => s.queue[s.index]);
   const srcId = useStore((s) => s.source?.id);
   const [q, setQ] = useState('');
+  const [sort, setSort] = useState<{ k: 'title' | 'artist'; d: 1 | -1 } | null>(null);
+  const [tint, setTint] = useState<string | null>(null);
+  const cover0 = p ? coverOf(p) : undefined;
+  useEffect(() => { setTint(null); if (cover0) thumbColor(cover0).then(setTint); }, [cover0]);
   if (!p) return <div className="view"><Empty title="Playlist introuvable" /></div>;
   if (isMine && !p.tracks.length) return <div className="view">
     <div className="kicker">Créée dans Écho</div>
@@ -221,10 +228,15 @@ export function PlaylistView({ id }: { id: string }) {
     <div className="row center"><DeleteMine p={p} /></div>
   </div>;
   const m = playlistMood(p); const cover = coverOf(p);
-  const ids = p.tracks.map((t) => t.id);
-  const shown = q ? p.tracks.filter((t) => fold(t.title + ' ' + t.author).includes(fold(q))) : p.tracks;
+  const found = q ? p.tracks.filter((t) => fold(t.title + ' ' + t.author).includes(fold(q))) : p.tracks;
+  const key = (t: Track) => fold(sort?.k === 'artist' ? pretty(t).artist + ' ' + pretty(t).song : pretty(t).song);
+  const shown = sort ? [...found].sort((a, b) => key(a).localeCompare(key(b)) * sort.d) : found;
+  // liste triée : la lecture suit l'ordre affiché
+  const ids = (sort ? shown : p.tracks).map((t) => t.id);
+  const cycle = (k: 'title' | 'artist') => setSort((s) => (!s || s.k !== k ? { k, d: 1 } : s.d === 1 ? { k, d: -1 } : null));
+  const arrow = (k: 'title' | 'artist') => (sort?.k === k ? (sort.d === 1 ? ' ▲' : ' ▼') : '');
   const src = { kind: 'playlist' as const, id: p.id, title: p.title };
-  return <div className="view pl-view" style={moodVars(m)}>
+  return <div className="view pl-view" style={{ ...moodVars(m), ...(tint ? { '--tint': tint } : {}) } as CSSProperties}>
     {cover && <div className="pl-hero-bg" aria-hidden="true"><Thumb id={cover} /></div>}
     <div className="pl-head">
       <div className={'pl-zone big' + (srcId === p.id ? ' live' : '')}>{srcId === p.id && <Vinyl size={0} spin />}{cover && <Thumb id={cover} q="hqdefault" />}</div>
@@ -234,7 +246,7 @@ export function PlaylistView({ id }: { id: string }) {
           <input name="n" className="title serif rename" defaultValue={p.title} autoFocus onBlur={(e) => { renameMine(p.id, e.target.value); setEdit(false); }} aria-label="Nom de la playlist" />
         </form> : <h1 className="title serif">{p.title}</h1>}
         <div className="actions">
-          <button className="btn play-main" onClick={() => playList(ids, undefined, src, false)}><Icon n="play" size={18} />Lire</button>
+          <button className="btn play-main" {...warm(cover)} onClick={() => playList(ids, undefined, src, false)}><Icon n="play" size={18} />Lire</button>
           <button className="btn ghost del-btn" onClick={() => playList(ids, undefined, src, true)} aria-label="Lecture aléatoire" title="Aléatoire"><Icon n="shuffle" size={18} /></button>
           {isMine ? <>
             <button className="btn ghost del-btn" onClick={() => setEdit(true)} aria-label="Renommer la playlist" title="Renommer"><Icon n="pencil" size={18} /></button>
@@ -249,8 +261,10 @@ export function PlaylistView({ id }: { id: string }) {
       </div>
     </div>
     <div className="filter"><Icon n="search" size={18} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Filtrer dans « ${p.title} »`} aria-label="Filtrer" /></div>
-    <div className="list-head desk-only" aria-hidden="true"><span className="h-main"><span className="h-num">#</span><span className="h-title">Titre</span><span className="h-artist">Artiste</span></span><span className="h-end" /></div>
-    {isMine && !q.trim() ? <div className="list table"><Sortable count={p.tracks.length} onMove={(a, b) => moveInMine(p.id, a, b)} row={(i, handle) => {
+    <div className="list-head desk-only"><span className="h-main"><button className="h-num" onClick={() => setSort(null)} title="Ordre de la playlist">#</button>
+      <button className={'h-title' + (sort?.k === 'title' ? ' on' : '')} onClick={() => cycle('title')} title="Trier par titre">Titre{arrow('title')}</button>
+      <button className={'h-artist' + (sort?.k === 'artist' ? ' on' : '')} onClick={() => cycle('artist')} title="Trier par artiste">Artiste{arrow('artist')}</button></span><span className="h-end" /></div>
+    {isMine && !q.trim() && !sort ? <div className="list table"><Sortable count={p.tracks.length} onMove={(a, b) => moveInMine(p.id, a, b)} row={(i, handle) => {
       const t = p.tracks[i];
       return <TrackRow key={t.id} id={t.id} num={i + 1} current={t.id === curId && srcId === p.id} onPlay={() => playList(ids, t.id, src)}
         extra={<><button className="iconbtn sm" onClick={() => removeFromMine(p.id, t.id)} aria-label="Retirer de la playlist" title="Retirer de la playlist">✕</button>{handle}</>} />;
@@ -541,7 +555,7 @@ export function Discover() {
       <button className="btn" onClick={() => playList(topIds, undefined, topSrc, false)}><Icon n="play" size={18} />Lire le top</button>
       <button className="btn ghost" onClick={() => playList(topIds, undefined, topSrc, true)}><Icon n="shuffle" size={18} />Aléatoire</button>
     </div>
-    <div className="list">{top.tracks.slice(0, 20).map((t, i) => <TrackRow key={t.id} id={t.id} num={i + 1} current={t.id === curId} onPlay={() => playList(topIds, t.id, topSrc)} />)}</div>
+    <div className="list table">{top.tracks.slice(0, 20).map((t, i) => <TrackRow key={t.id} id={t.id} num={i + 1} current={t.id === curId} onPlay={() => playList(topIds, t.id, topSrc)} />)}</div>
 
     {forYou.ids.length > 0 && <>
       <div className="sec-head"><h2>Dans ton style</h2><span className="soft small">{forYou.moods.map((m) => MOODS[m as keyof typeof MOODS].name).join(' · ')}</span></div>

@@ -21,7 +21,7 @@ export function Settings() {
   const file = useRef<HTMLInputElement>(null);
   const [qr, setQr] = useState<string[] | null>(null);
   const [scan, setScan] = useState(false);
-  const dataSaver = useStore((s) => s.dataSaver); const notify = useStore((s) => s.notify);
+  const dataSaver = useStore((s) => s.dataSaver); const light = useStore((s) => s.light); const notify = useStore((s) => s.notify);
   const [k, setK] = useState(0);
   useEffect(() => {
     if (!qr) return;
@@ -81,7 +81,10 @@ export function Settings() {
       <h2>Sur le PC</h2>
       <label className="switch-row"><input type="checkbox" checked={notify} onChange={(e) => setState({ notify: e.target.checked })} />
         <span><b>Notification à chaque son</b><small className="soft">Une petite bulle avec le titre et la pochette, quand Écho n’est pas au premier plan.</small></span></label>
+      <label className="switch-row"><input type="checkbox" checked={light} onChange={(e) => setState({ light: e.target.checked })} />
+        <span><b>Mode léger</b><small className="soft">Pour un PC lent ou sur batterie : pas de préchargement du son suivant, ni flous, ni animations.</small></span></label>
       <button className="btn ghost" onClick={() => pc()?.mini?.()}><Icon n="mini" size={18} />Ouvrir le mini-lecteur</button>
+      <MemLine />
       <p className="soft small" style={{ marginTop: 12 }}>App PC version {pc()?.version || '?'} · elle se met à jour toute seule.</p>
     </section>}
 
@@ -194,11 +197,30 @@ export function useStats(period: Period) {
   }, [log, period]);
 }
 
+// ordinateur : minutes d'écoute des 14 derniers jours
+function DayBars() {
+  const log = useStore((s) => s.log);
+  const days = useMemo(() => {
+    const out: { k: string; l: string; m: number; today: boolean }[] = []; const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+    for (let i = 13; i >= 0; i--) { const d = new Date(d0.getTime() - i * 864e5); out.push({ k: d.toDateString(), l: d.toLocaleDateString('fr-FR', { weekday: 'short' }).slice(0, 2) + ' ' + d.getDate(), m: 0, today: i === 0 }); }
+    const at = new Map(out.map((o) => [o.k, o])); const from = d0.getTime() - 13 * 864e5;
+    for (const l of log) { if (l.t < from) continue; const o = at.get(new Date(l.t).toDateString()); if (o) o.m += l.s / 60; }
+    return out;
+  }, [log]);
+  const max = Math.max(1, ...days.map((d) => d.m));
+  if (!days.some((d) => d.m >= 1)) return null;
+  return <div className="card glass daybars desk-only">
+    <div className="db-head"><b>Ces 14 derniers jours</b><span className="soft small">{Math.round(days.reduce((n, d) => n + d.m, 0))} min au total</span></div>
+    <div className="db-bars">{days.map((d) => <div key={d.k} className={'db-col' + (d.today ? ' today' : '')} title={`${Math.round(d.m)} min`}>
+      <span className="db-val">{d.m >= 1 ? Math.round(d.m) : ''}</span><i style={{ height: Math.max(3, (d.m / max) * 100) + '%' }} /><small>{d.l}</small></div>)}</div>
+  </div>;
+}
+
 export function Stats() {
   const [period, setPeriod] = useState<Period>('month');
   const st = useStats(period); const curId = useStore((s) => s.queue[s.index]);
   const ids = st.topSongs.map(([id]) => id);
-  return <div className="view">
+  return <div className="view stats">
     <div className="kicker">Écho</div>
     <h1 className="title serif">Mes stats</h1>
     <div className="row" style={{ gap: 8, marginBottom: 14 }}><button className="btn ghost" onClick={() => go({ name: 'recap' })}>✦ Bilan du mois</button><button className="btn ghost" onClick={() => go({ name: 'history' })}><Icon n="clock" size={17} />Historique</button></div>
@@ -209,12 +231,14 @@ export function Stats() {
         <div className="card glass"><b className="serif">{st.plays}</b><small className="soft">écoutes</small></div>
         <div className="card glass"><b className="serif">{st.distinct}</b><small className="soft">sons différents</small></div>
       </div>
+      <DayBars />
       <div className="sec-head"><h2>Artistes les plus écoutés</h2></div>
       <div className="artists">{st.topArtists.map(([a, x], i) => <button key={a} className="artist-card" onClick={() => go({ name: 'artist', artist: a })}>
-        <span className="rank serif">{i + 1}</span><Thumb id={x.id} w={64} radius={32} /><span className="tt"><b>{a}</b><small className="soft">{Math.max(1, Math.round(x.s / 60))} min · {x.n} écoute{x.n > 1 ? 's' : ''}</small></span>
+        <span className="rank serif">{i + 1}</span><Thumb id={x.id} w={64} radius={32} /><span className="tt"><b>{a}</b><small className="soft">{Math.max(1, Math.round(x.s / 60))} min · {x.n} écoute{x.n > 1 ? 's' : ''}</small>
+          <span className="share desk-only"><i style={{ width: Math.max(4, (x.s / Math.max(1, st.topArtists[0][1].s)) * 100) + '%' }} /></span></span>
       </button>)}</div>
       <div className="sec-head"><h2>Sons les plus écoutés</h2>{ids.length > 0 && <button className="linkbtn" onClick={() => playList(ids, undefined, { kind: 'track', title: 'Mes sons les plus écoutés' }, false)}>Tout lire</button>}</div>
-      <div className="list">{st.topSongs.map(([id, n], i) => <TrackRow key={id} id={id} num={i + 1} current={id === curId} onPlay={() => playList(ids, id, { kind: 'track', title: 'Mes sons les plus écoutés' })}
+      <div className="list table">{st.topSongs.map(([id, n], i) => <TrackRow key={id} id={id} num={i + 1} current={id === curId} onPlay={() => playList(ids, id, { kind: 'track', title: 'Mes sons les plus écoutés' })}
         extra={<span className="soft small" style={{ whiteSpace: 'nowrap' }}>{n}×</span>} />)}</div>
     </>}
     <p className="soft small" style={{ marginTop: 24 }}>Compté à partir du 3 décembre 2026 (les écoutes d’avant ne sont pas connues). Un son compte s’il est écouté au moins 20 secondes.</p>
@@ -346,6 +370,17 @@ export function NewReleases() {
     <div className="list">{(items || []).map((x) => <TrackRow key={x.id} id={x.id} current={x.id === curId} onPlay={() => playList(ids, x.id, { kind: 'track', title: 'Nouveautés de tes artistes' })}
       extra={<span className="soft small" style={{ whiteSpace: 'nowrap' }}>{x.ago.replace(/^il y a /, '')}</span>} />)}</div>
   </>;
+}
+
+// mémoire utilisée par l'app PC (relevée toutes les 5 s tant que les réglages sont ouverts)
+function MemLine() {
+  const [mb, setMb] = useState(0);
+  useEffect(() => {
+    const m = (window as unknown as { echo?: { mem?: () => Promise<number> } }).echo?.mem; if (!m) return;
+    const f = () => m().then(setMb).catch(() => {}); f(); const t = setInterval(f, 5000); return () => clearInterval(t);
+  }, []);
+  if (!mb) return null;
+  return <p className="soft small" style={{ marginTop: 12 }}>Mémoire utilisée par Écho en ce moment : <b>{mb} Mo</b></p>;
 }
 
 // ---------- Ajouter plusieurs sons à une playlist ----------

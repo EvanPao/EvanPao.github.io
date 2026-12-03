@@ -200,6 +200,15 @@ async function createWindow() {
     if (process.platform !== 'win32' || !win || !/^#[0-9a-f]{6}$/i.test(color) || !/^#[0-9a-f]{6}$/i.test(symbol)) return;
     try { win.setTitleBarOverlay({ color, symbolColor: symbol, height: 36 }); } catch { /* */ }
   });
+  // mémoire utilisée par toute l'app (affichée dans les réglages)
+  ipcMain.removeHandler('echo-mem');
+  ipcMain.handle('echo-mem', () => { try { return Math.round(app.getAppMetrics().reduce((n, m) => n + (m.memory?.workingSetSize || 0), 0) / 1024); } catch { return 0; } });
+  // fenêtre réduite ou cachée : la page met ses animations en pause (seul le son continue)
+  const bg = (on) => { if (alive()) win.webContents.send('echo-bg', on); };
+  win.on('minimize', () => bg(true)); win.on('hide', () => bg(true)); win.on('restore', () => bg(false)); win.on('show', () => bg(false));
+  // position de lecture pour le mini-lecteur
+  ipcMain.removeAllListeners('echo-progress');
+  ipcMain.on('echo-progress', (_e, t, d) => { if (mini && !mini.isDestroyed()) mini.webContents.send('mini-progress', { t: +t || 0, d: +d || 0 }); });
   ipcMain.removeAllListeners('echo-restart');
   ipcMain.on('echo-restart', () => { if (update?.ready) applyUpdate(true); });
 

@@ -7,6 +7,7 @@ import { getState, go, isBlocked, moodOf, saving, setState, toast, trackById, us
 import { MOODS, MOOD_KEYS, MOOD_SOUL, type Mood } from '../lib/moods';
 import { colorsFor } from '../lib/themes';
 import { fmtTime, pretty, thumb } from '../lib/clean';
+import { PC, clearSel, dragEnd, dragStart, rangeSel, toggleSel, useSelected } from '../lib/select';
 import { addToMine, addToQueue, createMine, cycleRepeat, radioFrom, next, playNext, prev, prewarm, seek, toggle, toggleFavorite, toggleShuffle } from '../lib/player';
 
 export const moodVars = (m: Mood) => { const c = colorsFor(m); return { '--a': c.a, '--b': c.b } as CSSProperties; };
@@ -148,10 +149,18 @@ export function TrackRow({ id, num, onPlay, current, extra }: { id: string; num?
   const [menu, setMenu] = useState(false);
   const [at, setAt] = useState<{ x: number; y: number } | undefined>();
   const m = moodOf(id);
-  return <div className={'track' + (current ? ' cur' : '') + (blocked ? ' blocked' : '')} style={moodVars(m)}
+  const picked = useSelected(id);
+  // ordinateur : Ctrl+clic / Maj+clic sélectionnent, un clic simple joue
+  const click = (e: React.MouseEvent) => {
+    if (PC && (e.ctrlKey || e.metaKey)) { toggleSel(id); return; }
+    if (PC && e.shiftKey) { rangeSel(id, e.currentTarget as HTMLElement); return; }
+    clearSel(); onPlay();
+  };
+  return <div className={'track' + (current ? ' cur' : '') + (blocked ? ' blocked' : '') + (picked ? ' sel' : '')} style={moodVars(m)} data-tid={id}
+    draggable={PC || undefined} onDragStart={PC ? (e) => dragStart(e, id, pretty(t).song) : undefined} onDragEnd={PC ? dragEnd : undefined}
     onPointerEnter={(e) => { if (e.pointerType === 'mouse') prewarm(t.id); }} onPointerLeave={() => prewarm(null)}
     onContextMenu={(e) => { e.preventDefault(); setAt({ x: e.clientX, y: e.clientY }); setMenu(true); }}>
-    <button className="track-main" onClick={onPlay} title={blocked ? 'Refusé hors YouTube la dernière fois : clique pour réessayer' : 'Lire'}>
+    <button className="track-main" onClick={click} title={blocked ? 'Refusé hors YouTube la dernière fois : clique pour réessayer' : 'Lire'}>
       {num !== undefined && <span className="num">{current && playing ? <span className="eq"><i /><i /><i /></span> : <span className="n">{num}</span>}<span className="pi"><Icon n={current && playing ? 'pause' : 'play'} size={16} /></span></span>}
       <span className="thumb-wrap"><Thumb id={id} w={52} />{current && playing && num === undefined && <span className="thumb-eq"><span className="eq"><i /><i /><i /></span></span>}</span>
       <span className="tt"><b>{pretty(t).song}</b><small>{pretty(t).artist}{blocked ? ' · lisible seulement sur YouTube' : ''}</small></span>

@@ -3,7 +3,7 @@ import { haptic, morph } from './lib/feel';
 import { History, RecapView, playDailyMix } from './views3';
 import { Icon, type IconName } from './components/Icons';
 import { FloatPlayer, PlayerHost } from './components/PlayerHost';
-import { DeskTop, Palette, PlayBar, SidePanel, Sidebar, sideStore, slimStore } from './components/Desk';
+import { DeskTop, Palette, PlayBar, SelBar, SidePanel, Sidebar, sideStore, slimStore } from './components/Desk';
 import { navBack, navForward } from './lib/store';
 import { Progress, ThemeToggle, Thumb, Wordmark } from './components/ui';
 import { Discover, Favorites, Home, PhoneView, PlayerView, PlaylistView, Playlists, Search } from './views';
@@ -198,6 +198,18 @@ export default function App() {
   }, [wide, view.name]);
   useEffect(() => { if (id) thumbColor(id).then(setTc); }, [id]);
   const playing = useStore((s) => s.playing);
+  const light = useStore((s) => s.light);
+  // fenêtre réduite, cachée ou onglet masqué : les animations s'arrêtent, seul le son continue
+  const [bg, setBg] = useState(false);
+  const [offline, setOffline] = useState(!navigator.onLine);
+  useEffect(() => {
+    const e = (window as unknown as { echo?: { onBg?: (f: (on: boolean) => void) => void; setProgress?: (t: number, d: number) => void } }).echo;
+    e?.onBg?.(setBg);
+    const vis = () => setBg(document.hidden); document.addEventListener('visibilitychange', vis);
+    const net = () => setOffline(!navigator.onLine); addEventListener('online', net); addEventListener('offline', net);
+    const pr = e?.setProgress ? window.setInterval(() => { const t = getTime(); e.setProgress!(t.t, t.d); }, 4000) : 0;
+    return () => { document.removeEventListener('visibilitychange', vis); removeEventListener('online', net); removeEventListener('offline', net); clearInterval(pr); };
+  }, []);
   const notify = useStore((s) => s.notify);
   useEffect(() => { (window as unknown as { echo?: { setPref?: (k: string, v: unknown) => void } }).echo?.setPref?.('notify', notify); }, [notify]);
   useEffect(() => { // app PC : mise à jour téléchargée
@@ -297,7 +309,7 @@ export default function App() {
     case 'player': main = <PlayerView tab={wide ? undefined : view.tab} wide={wide} />; break;
   }
   const desk = wide && view.name !== 'car';
-  return <div className={`app ${night ? 'night' : 'day'} ${wide ? 'wide' : 'narrow'}${desk ? ' desk' : ''}${slim ? ' slim' : ''}${desk && side ? ' has-side' : ''}${TITLEBAR ? ' has-tb' : ''} ${isPlayer ? 'is-player' : ''} t-${pal}${!th.a ? ` m-${m || 'pop'}` : ''}${playing ? ' playing' : ''}`} style={style}>
+  return <div className={`app ${night ? 'night' : 'day'} ${wide ? 'wide' : 'narrow'}${desk ? ' desk' : ''}${slim ? ' slim' : ''}${desk && side ? ' has-side' : ''}${TITLEBAR ? ' has-tb' : ''} ${isPlayer ? 'is-player' : ''} t-${pal}${!th.a ? ` m-${m || 'pop'}` : ''}${playing ? ' playing' : ''}${light ? ' lite' : ''}${bg ? ' bg' : ''}`} style={style}>
     <div className="mesh" /><div className="grain" />
     {TITLEBAR && <div className="titlebar" aria-hidden="true"><span>Écho</span></div>}
     <div className="layer">
@@ -306,6 +318,7 @@ export default function App() {
         <main className="desk-main">{view.name !== 'player' && <DeskTop onPalette={() => setPalette(true)} />}<Guard key={view.name}>{main}</Guard></main>
         {side && <SidePanel side={side} />}
         <PlayBar />
+        <SelBar />
         {view.name !== 'player' && id && <FloatPlayer onOpen={() => go({ name: 'player' })} />}
       </> : <>
         {!isPlayer && <TopNav wide={false} />}
@@ -317,6 +330,7 @@ export default function App() {
     {pal0 && <Palette onClose={() => setPalette(false)} />}
     <PlayerHost />
     <ScanCard />
+    {offline && <div className="offline" role="status"><Icon n="ext" size={16} />Pas de connexion : la musique reprendra dès qu’elle revient.</div>}
     <Toast />
   </div>;
 }
