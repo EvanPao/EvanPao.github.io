@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './components/Icons';
 import { Controls, Empty, MoodChip, MoodPicker, NowInfo, Progress, Thumb, TrackRow, Viz, Vinyl, moodVars } from './components/ui';
 import { LyricsPanel, QueuePanel, Tabs } from './components/Panels';
 import { PlayerSlot } from './components/PlayerHost';
-import { getState, go, isBlocked, moodOf, playlistMood, setState, toast, useStore, type Playlist, type Track } from './lib/store';
+import { closePlayer, getState, go, isBlocked, moodOf, playlistMood, setState, toast, useStore, type Playlist, type Track } from './lib/store';
 import { canSearchYouTube, searchYouTube } from './lib/yt';
 import { MOODS, dominantMood, type Mood } from './lib/moods';
 import { fold } from './lib/clean';
@@ -268,11 +268,42 @@ export function PlayerView({ tab, wide }: { tab?: 'queue' | 'lyrics'; wide: bool
   const id = useStore((s) => s.queue[s.index]);
   const m = moodOf(id);
   const setTab = (t: 'queue' | 'lyrics') => setState({ view: { name: 'player', tab: t } });
-  return <div className={'playerview' + (tab && !wide ? ' panel-open' : '')}>
+  const ref = useRef<HTMLDivElement>(null);
+  // téléphone : glisser vers le bas pour réduire le lecteur
+  useEffect(() => {
+    const el = ref.current; if (!el || wide) return;
+    let y0 = 0, t0 = 0, dy = 0, on = false;
+    const start = (e: TouchEvent) => {
+      const t = e.target as HTMLElement;
+      if (e.touches.length !== 1 || window.scrollY > 2 || t.closest('.pv-panel, input, .progress, textarea')) return;
+      on = true; y0 = e.touches[0].clientY; t0 = Date.now(); dy = 0; el.style.transition = 'none';
+    };
+    const move = (e: TouchEvent) => {
+      if (!on) return;
+      dy = e.touches[0].clientY - y0;
+      if (dy <= 0) { el.style.transform = ''; return; }
+      e.preventDefault();
+      el.style.transform = `translateY(${dy}px)`; el.style.opacity = String(Math.max(0.4, 1 - dy / 900));
+    };
+    const end = () => {
+      if (!on) return; on = false;
+      const fast = dy / Math.max(1, Date.now() - t0) > 0.6;
+      el.style.transition = 'transform .22s ease-out, opacity .22s ease-out';
+      if (dy > 110 || (fast && dy > 40)) {
+        el.style.transform = `translateY(${innerHeight}px)`; el.style.opacity = '0';
+        setTimeout(closePlayer, 200);
+      } else { el.style.transform = ''; el.style.opacity = ''; }
+    };
+    el.addEventListener('touchstart', start, { passive: true });
+    el.addEventListener('touchmove', move, { passive: false });
+    el.addEventListener('touchend', end); el.addEventListener('touchcancel', end);
+    return () => { el.removeEventListener('touchstart', start); el.removeEventListener('touchmove', move); el.removeEventListener('touchend', end); el.removeEventListener('touchcancel', end); };
+  }, [wide]);
+  return <div ref={ref} className={'playerview' + (tab && !wide ? ' panel-open' : '')}>
     <div className="pv-vinyl"><Vinyl size={0} /></div>
     <div className="pv-center">
       <div className="pv-top">
-        <button className="iconbtn ghost" onClick={() => go({ name: 'home' })} aria-label="Réduire le lecteur"><Icon n="down" /></button>
+        <button className="iconbtn ghost" onClick={closePlayer} aria-label="Réduire le lecteur"><Icon n="down" /></button>
         <span className="kicker">{source ? <>En lecture depuis <b>{source.title}</b></> : 'Lecteur'}</span>
       </div>
       <div className="deck"><div className="deck-vinyl"><Vinyl size={0} /></div><PlayerSlot className="pv-slot" /></div>

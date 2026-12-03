@@ -109,4 +109,9 @@ export function toast(text: string) {
   setState({ toast: { text, at: Date.now() } });
   setTimeout(() => { if (state.toast && Date.now() - state.toast.at >= 3900) setState({ toast: null }); }, 4000);
 }
-export function go(view: View) { setState({ view }); window.scrollTo({ top: 0 }); }
+let back: View = { name: 'home' };  // page où revenir en réduisant le lecteur
+export function go(view: View) {
+  if (view.name === 'player' && state.view.name !== 'player') back = state.view;
+  setState({ view }); window.scrollTo({ top: 0 });
+}
+export function closePlayer() { go(back.name === 'player' ? { name: 'home' } : back); }
