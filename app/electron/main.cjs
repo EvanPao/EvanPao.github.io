@@ -27,7 +27,52 @@ app.commandLine.appendSwitch('disable-renderer-backgrounding');
 // (l'accélération graphique reste activée : sans elle, chaque vidéo mettait beaucoup plus longtemps à démarrer)
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 // liens echo://sync#… (code de synchronisation envoyé depuis l'iPhone)
-if (process.platform === 'win32') { try { if (EXE) app.setAsDefaultProtocolClient('echo', EXE, []); else app.setAsDefaultProtocolClient('echo'); } catch { /* */ } }
+// ---------- Installation locale (démarrage rapide) ----------
+// Le fichier téléchargé (« portable ») se décompresse en entier à chaque lancement : plusieurs secondes d'attente.
+// Au premier lancement, Écho se copie donc une fois pour toutes dans un dossier à lui et crée un raccourci
+// (Bureau + menu Démarrer). Les lancements suivants partent de cette copie : plus de décompression, démarrage immédiat.
+const ROOT = path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'EchoApp');
+const UPD = path.join(ROOT, 'Echo-update.exe'), UPD_INFO = path.join(ROOT, 'update.json');
+const INSTALLED = process.platform === 'win32' && app.isPackaged && process.execPath.toLowerCase().startsWith(ROOT.toLowerCase() + path.sep);
+function cleanEnv() { const env = { ...process.env }; for (const k of Object.keys(env)) if (/^PORTABLE_EXECUTABLE_/.test(k)) delete env[k]; return env; }
+function installAndRelaunch() {
+  if (process.platform !== 'win32' || !app.isPackaged || INSTALLED || !EXE) return false;
+  try {
+    const ofs = require('original-fs'); // (fs d'Electron traite app.asar comme un dossier : on veut une copie telle quelle)
+    const src = path.dirname(process.execPath), dst = path.join(ROOT, 'app-' + app.getVersion());
+    const exe = path.join(dst, path.basename(process.execPath));
+    if (!ofs.existsSync(path.join(dst, '.ok'))) {
+      ofs.rmSync(dst, { recursive: true, force: true }); ofs.mkdirSync(dst, { recursive: true });
+      ofs.cpSync(src, dst, { recursive: true }); ofs.writeFileSync(path.join(dst, '.ok'), '');
+    }
+    const link = { target: exe, cwd: dst, icon: exe, iconIndex: 0, appUserModelId: AUMID, description: 'Écho' };
+    for (const f of [path.join(app.getPath('desktop'), 'Écho.lnk'), path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Écho.lnk')]) {
+      try { shell.writeShortcutLink(f, ofs.existsSync(f) ? 'replace' : 'create', link); } catch { /* */ }
+    }
+    // anciennes versions : on fait le ménage (celles encore ouvertes seront retirées la prochaine fois)
+    try { for (const d of ofs.readdirSync(ROOT)) if (/^app-/.test(d) && d !== 'app-' + app.getVersion()) ofs.rmSync(path.join(ROOT, d), { recursive: true, force: true }); } catch { /* */ }
+    try { ofs.rmSync(UPD_INFO, { force: true }); } catch { /* */ }
+    try { app.setAsDefaultProtocolClient('echo', exe, []); } catch { /* */ }
+    app.releaseSingleInstanceLock();
+    spawn(exe, process.argv.slice(1).filter((a) => /^echo:\/\//i.test(a)), { detached: true, stdio: 'ignore', env: cleanEnv(), cwd: dst }).unref();
+    return true;
+  } catch { return false; }
+}
+// copie installée : une mise à jour déjà téléchargée s'installe au lancement
+function runPendingUpdate() {
+  if (!INSTALLED) return false;
+  try {
+    const info = JSON.parse(fs.readFileSync(UPD_INFO, 'utf8'));
+    if (info && newer(info.v, app.getVersion()) && fs.existsSync(UPD) && fs.statSync(UPD).size === info.size) {
+      app.releaseSingleInstanceLock();
+      spawn(UPD, [], { detached: true, stdio: 'ignore', env: cleanEnv() }).unref();
+      return true;
+    }
+  } catch { /* pas de mise à jour en attente */ }
+  try { fs.rmSync(UPD, { force: true }); fs.rmSync(UPD_INFO, { force: true }); } catch { /* */ }
+  return false;
+}
+if (process.platform === 'win32' && !EXE) { try { app.setAsDefaultProtocolClient('echo'); } catch { /* */ } }
 const syncFrom = (argv) => (argv || []).find((a) => /^echo:\/\/sync/i.test(a));
 let pendingLink = syncFrom(process.argv);
 function deliverLink(url) {
@@ -52,7 +97,7 @@ async function createWindow() {
     title: 'Écho', backgroundColor: '#0b0a0e', autoHideMenuBar: true, show: false,
     ...(process.platform === 'win32' ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#0b0a0e', symbolColor: '#f3efe9', height: 36 } } : {}),
     icon: fs.existsSync(ICO) ? ICO : nativeImage.createFromPath(ICON),
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, backgroundThrottling: false },
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, backgroundThrottling: false, nodeIntegrationInSubFrames: true },
   });
   Menu.setApplicationMenu(null);
   // icône de la barre des tâches : donnée directement à Windows (fichier .ico à côté de l'app)
@@ -200,7 +245,7 @@ async function createWindow() {
   setTimeout(checkUpdate, 20000);
   setInterval(checkUpdate, 6 * 3600e3);
   async function checkUpdate() {
-    if (!EXE || process.platform !== 'win32' || update?.ready) return;
+    if ((!EXE && !INSTALLED) || process.platform !== 'win32' || update?.ready) return;
     try {
       const r = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { 'User-Agent': 'Echo-PC', Accept: 'application/vnd.github+json' } });
       if (!r.ok) return;
@@ -208,15 +253,16 @@ async function createWindow() {
       const v = String(j.tag_name || '').replace(/^pc-v?/, '');
       if (!newer(v, app.getVersion())) return;
       const asset = (j.assets || []).find((a) => /portable\.exe$/i.test(a.name)); if (!asset) return;
-      const tmp = EXE + '.new';
+      const tmp = INSTALLED ? UPD : EXE + '.new';
       if (!(fs.existsSync(tmp) && fs.statSync(tmp).size === asset.size)) {
         const d = await net.fetch(asset.browser_download_url); if (!d.ok) return;
         const buf = Buffer.from(await d.arrayBuffer()); if (buf.length !== asset.size) return;
-        fs.writeFileSync(tmp, buf);
+        fs.writeFileSync(tmp + '.part', buf); fs.renameSync(tmp + '.part', tmp);
       }
+      if (INSTALLED) fs.writeFileSync(UPD_INFO, JSON.stringify({ v, size: asset.size }));
       update = { ready: true, tmp, v }; menu();
       win.webContents.executeJavaScript(`window.dispatchEvent(new CustomEvent('echo-update', { detail: ${JSON.stringify(v)} }))`).catch(() => {});
-      if (process.platform === 'win32') tray.displayBalloon({ iconType: 'info', title: 'Mise à jour d’Écho prête', content: `La version ${v} s’installera quand tu quitteras Écho (ou clic droit sur l’icône → Redémarrer).` });
+      if (process.platform === 'win32') tray.displayBalloon({ iconType: 'info', title: 'Mise à jour d’Écho prête', content: `La version ${v} s’installera au prochain lancement d’Écho (ou clic droit sur l’icône → Redémarrer).` });
     } catch { /* hors ligne : on réessaiera */ }
   }
 }
@@ -230,6 +276,10 @@ function newer(a, b) {
 let applied = false;
 function applyUpdate(relaunch) {
   if (!update?.ready || applied) { if (relaunch) { quitting = true; app.quit(); } return; }
+  if (INSTALLED) { // copie installée : la mise à jour se lance elle-même (maintenant si demandé, sinon au prochain lancement)
+    if (relaunch) { applied = true; try { spawn(UPD, [], { detached: true, stdio: 'ignore', env: cleanEnv() }).unref(); } catch { /* */ } quitting = true; app.quit(); }
+    return;
+  }
   applied = true;
   const bat = path.join(os.tmpdir(), `echo-update-${Date.now()}.cmd`);
   const q = (p) => `"${p}"`;
@@ -242,7 +292,7 @@ function applyUpdate(relaunch) {
   if (relaunch) { quitting = true; app.quit(); }
 }
 
-if (firstInstance) app.whenReady().then(createWindow);
+if (firstInstance) app.whenReady().then(() => { if (installAndRelaunch() || runPendingUpdate()) { app.exit(0); return; } createWindow(); });
 app.on('before-quit', () => { quitting = true; if (update?.ready) applyUpdate(false); });
 app.on('window-all-closed', () => { if (quitting) app.quit(); });
 app.on('will-quit', () => globalShortcut.unregisterAll());
