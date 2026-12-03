@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Icon } from './Icons';
 import { getState, go, isBlocked, moodOf, setState, toast, trackById, useStore, useTime, type Track } from '../lib/store';
 import { MOODS, MOOD_KEYS, type Mood } from '../lib/moods';
-import { channelName, fmtTime, thumb } from '../lib/clean';
+import { fmtTime, pretty, thumb } from '../lib/clean';
 import { addToMine, addToQueue, createMine, cycleRepeat, radioFrom, next, playNext, prev, seek, toggle, toggleFavorite, toggleShuffle } from '../lib/player';
 
 export const moodVars = (m: Mood) => ({ '--a': MOODS[m].a, '--b': MOODS[m].b }) as CSSProperties;
@@ -19,7 +19,7 @@ export function Vinyl({ size, spin = true, style }: { size: number; spin?: boole
 export function Thumb({ id, w, q = 'mqdefault', radius }: { id: string; w?: number | string; q?: 'mqdefault' | 'hqdefault'; radius?: number }) {
   const [src, setSrc] = useState(thumb(id, q));
   useEffect(() => setSrc(thumb(id, q)), [id, q]);
-  return <div className="thumb" style={{ width: w, borderRadius: radius }}>
+  return <div className={'thumb' + (src.includes('hqdefault') ? ' hq' : '')} style={{ width: w, borderRadius: radius }}>
     <img src={src} alt="" loading="lazy" onError={() => q !== 'mqdefault' && setSrc(thumb(id, 'mqdefault'))} />
   </div>;
 }
@@ -103,7 +103,7 @@ function Menu({ t, onClose }: { t: Track; onClose: () => void }) {
       <button role="menuitem" onClick={() => { addToQueue(t.id); onClose(); }}><Icon n="queue" size={18} />Ajouter à la file</button>
       <button role="menuitem" onClick={() => { toggleFavorite(t.id); onClose(); }}><Icon n="heartO" size={18} />{getState().favorites.includes(t.id) ? 'Retirer des favoris' : 'Ajouter aux favoris'}</button>
       <button role="menuitem" onClick={() => { radioFrom(t.id); onClose(); }}><Icon n="spark" size={18} />Radio à partir de ce son</button>
-      {channelName(t.author) && <button role="menuitem" onClick={() => { go({ name: 'artist', artist: channelName(t.author) }); onClose(); }}><Icon n="mic" size={18} />Voir l’artiste</button>}
+      {pretty(t).artist && <button role="menuitem" onClick={() => { go({ name: 'artist', artist: pretty(t).artist.split(/,|&/)[0].trim() }); onClose(); }}><Icon n="mic" size={18} />Voir l’artiste</button>}
       <button role="menuitem" onClick={() => setLists(true)}><Icon n="plus" size={18} />Ajouter à une playlist…</button>
       <button role="menuitem" onClick={() => setMoods(true)}><span className="mdot" style={moodVars(moodOf(t.id))} />Changer l’ambiance</button>
       <a role="menuitem" href={`https://www.youtube.com/watch?v=${t.id}`} target="_blank" rel="noreferrer"><Icon n="ext" size={18} />Ouvrir sur YouTube</a>
@@ -120,11 +120,10 @@ export function TrackRow({ id, num, onPlay, current, extra }: { id: string; num?
   return <div className={'track' + (current ? ' cur' : '') + (blocked ? ' blocked' : '')} style={moodVars(m)}>
     <button className="track-main" onClick={onPlay} title={blocked ? 'Refusé hors YouTube la dernière fois : clique pour réessayer' : 'Lire'}>
       {num !== undefined && <span className="num">{current && playing ? <span className="eq"><i /><i /><i /></span> : num}</span>}
-      <Thumb id={id} w={68} />
-      <span className="tt"><b>{t.title}</b><small>{channelName(t.author)}{blocked ? ' · lisible seulement sur YouTube' : ''}</small></span>
+      <Thumb id={id} w={52} />
+      <span className="tt"><b>{pretty(t).song}</b><small>{pretty(t).artist}{blocked ? ' · lisible seulement sur YouTube' : ''}</small></span>
     </button>
     {extra}
-    <span className="mdot" style={moodVars(m)} title={MOODS[m].name} />
     <div className="menu-wrap">
       <button className="iconbtn sm" onClick={() => setMenu(!menu)} aria-label="Plus d’options" aria-expanded={menu}><Icon n="more" size={20} /></button>
       {menu && <Menu t={t} onClose={() => setMenu(false)} />}
@@ -141,7 +140,7 @@ export function NowInfo({ big }: { big?: boolean }) {
   const t = id ? trackById(id) : undefined;
   if (!t) return <div className="nowinfo"><div className={'np-title serif' + (big ? ' big' : '')}>Rien en lecture</div><div className="soft">Choisis une playlist pour commencer.</div></div>;
   return <div className="nowinfo">
-    <div className={'np-title serif' + (big ? ' big' : '') + (t.title.length > 42 ? ' long' : '')}>{t.title}</div>
-    <div className="np-sub"><button className="soft artist-link" onClick={() => channelName(t.author) && go({ name: 'artist', artist: channelName(t.author) })}>{channelName(t.author)}</button><FavButton id={t.id} /></div>
+    <div className={'np-title serif' + (big ? ' big' : '') + (pretty(t).song.length > 42 ? ' long' : '')}>{pretty(t).song}</div>
+    <div className="np-sub"><button className="soft artist-link" onClick={() => pretty(t).artist && go({ name: 'artist', artist: pretty(t).artist.split(/,|&/)[0].trim() })}>{pretty(t).artist}</button><FavButton id={t.id} /></div>
   </div>;
 }

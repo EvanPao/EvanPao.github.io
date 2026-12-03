@@ -1,9 +1,9 @@
 // Réglages, stats, page artiste, mode voiture, nouveautés.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './components/Icons';
-import { Empty, Progress, Thumb, TrackRow } from './components/ui';
+import { Empty, Progress, ThemeToggle, Thumb, TrackRow } from './components/ui';
 import { closePlayer, getState, go, setState, toast, trackById, useStore, type Track } from './lib/store';
-import { channelName, fold } from './lib/clean';
+import { channelName, fold, pretty } from './lib/clean';
 import { addManyToMine, next, playList, prev, toggle } from './lib/player';
 import { backupNow, importFile, syncChunks } from './lib/data';
 import { canSearchYouTube, latestFrom, searchYouTube, type Fresh } from './lib/yt';
@@ -26,9 +26,13 @@ export function Settings() {
     <h1 className="title serif">Réglages</h1>
 
     <section className="card glass set">
+      <h2>Apparence</h2>
+      <div className="row" style={{ justifyContent: 'space-between' }}><span className="soft">Jour, auto ou nuit</span><ThemeToggle /></div>
+    </section>
+
+    <section className="card glass set">
       <h2>Sauvegarde</h2>
-      <p className="soft">Favoris, playlists créées, historique et stats. À garder dans Fichiers ou iCloud Drive : si Écho doit être réinstallé, tu retrouves tout.</p>
-      <p className="small">{backupAt ? `Dernière sauvegarde : ${day(backupAt)}` : 'Aucune sauvegarde pour l’instant.'}</p>
+      <p className="soft">Favoris, playlists, historique et stats, dans un fichier à garder (Fichiers, iCloud Drive). {backupAt ? `Dernière : ${day(backupAt)}.` : 'Jamais faite.'}</p>
       <div className="row">
         <button className="btn" onClick={backupNow}><Icon n="down" size={18} />Sauvegarder</button>
         <button className="btn ghost" onClick={() => file.current?.click()}><Icon n="refresh" size={18} />Restaurer</button>
@@ -37,12 +41,11 @@ export function Settings() {
           try { const r = await importFile(f); toast(`Restauré : ${r.favs} favoris et ${r.lists} playlists ajoutés.`); } catch { toast('Ce fichier n’est pas une sauvegarde Écho.'); }
         }} />
       </div>
-      <p className="soft small">Restaurer ajoute ce qui manque, sans rien effacer.</p>
     </section>
 
     <section className="card glass set">
-      <h2>Synchroniser avec mon autre appareil</h2>
-      <p><b>Du PC vers l’iPhone :</b> affiche le code ci-dessous sur le PC, puis vise-le avec l’appareil photo de l’iPhone et touche « Ouvrir dans Echo ». Tes favoris et tes playlists créées s’ajoutent.</p>
+      <h2>Synchroniser</h2>
+      <p className="soft"><b>PC → iPhone :</b> affiche le code sur le PC, vise-le avec l’appareil photo de l’iPhone, touche « Ouvrir dans Echo ».</p>
       {!qr ? <button className="btn ghost" onClick={() => { setQr([]); setK(0); }}><Icon n="phone" size={18} />Afficher le code</button>
         : qr.length === 0 ? <p className="soft">Création du code…</p>
         : <div className="qr-box">
@@ -50,26 +53,24 @@ export function Settings() {
           {qr.length > 1 && <div className="row center"><button className="btn ghost sm" disabled={k === 0} onClick={() => setK(k - 1)}>Précédent</button><b>Code {k + 1} sur {qr.length}</b><button className="btn ghost sm" disabled={k === qr.length - 1} onClick={() => setK(k + 1)}>Suivant</button></div>}
           {qr.length > 1 && <p className="soft small">Scanne les codes un par un.</p>}
         </div>}
-      <p style={{ marginTop: 16 }}><b>De l’iPhone vers le PC :</b> sur l’iPhone, « Sauvegarder », envoie le fichier sur le PC (mail, WhatsApp, iCloud…), puis « Restaurer » sur le PC.</p>
+      <p className="soft" style={{ marginTop: 14 }}><b>iPhone → PC :</b> « Sauvegarder » sur l’iPhone, envoie le fichier au PC, « Restaurer » sur le PC.</p>
     </section>
 
     <section className="card glass set">
       <h2>Lecture</h2>
       <label className="switch-row"><input type="checkbox" checked={radio} onChange={(e) => setState({ radio: e.target.checked })} />
-        <span><b>Lecture continue</b><small className="soft">Quand la file se termine, Écho enchaîne sur des sons similaires au lieu de recommencer.</small></span></label>
+        <span><b>Lecture continue</b><small className="soft">À la fin de la file, des sons similaires s’enchaînent.</small></span></label>
     </section>
 
     <section className="card glass set">
       <h2>Mode voiture</h2>
-      <p className="soft">Un écran simple avec de gros boutons, pour le téléphone sur son support.</p>
       {isIOSApp() && <label className="switch-row"><input type="checkbox" checked={carAuto} onChange={(e) => setState({ carAuto: e.target.checked })} />
-        <span><b>Automatique avec CarPlay</b><small className="soft">S’ouvre quand l’iPhone se connecte à CarPlay, se ferme quand il se déconnecte.</small></span></label>}
+        <span><b>Automatique avec CarPlay</b><small className="soft">Gros boutons dès que l’iPhone est en CarPlay.</small></span></label>}
       <button className="btn ghost" onClick={() => go({ name: 'car' })}><Icon n="car" size={18} />Ouvrir le mode voiture</button>
     </section>
 
     <section className="card glass set">
       <h2>Mes stats</h2>
-      <p className="soft">Tes artistes et sons les plus écoutés.</p>
       <button className="btn ghost" onClick={() => go({ name: 'stats' })}><Icon n="chart" size={18} />Voir mes stats</button>
     </section>
   </div>;
@@ -88,7 +89,7 @@ export function useStats(period: Period) {
     const songs = new Map<string, number>(); const artists = new Map<string, { n: number; s: number; id: string }>();
     for (const l of rows) {
       songs.set(l.i, (songs.get(l.i) || 0) + 1);
-      const t = trackById(l.i); const a = t ? channelName(t.author) : '';
+      const t = trackById(l.i); const a = t ? pretty(t).artist : '';
       if (a) { const x = artists.get(a) || { n: 0, s: 0, id: l.i }; x.n++; x.s += l.s; artists.set(a, x); }
     }
     const topSongs = [...songs].sort((a, b) => b[1] - a[1]).slice(0, 10);
@@ -143,7 +144,7 @@ export function ArtistView({ artist }: { artist: string }) {
   const local = useMemo(() => {
     const seen = new Set<string>(); const out: string[] = [];
     const all: Track[] = [...mine.flatMap((p) => p.tracks), ...playlists.flatMap((p) => p.tracks), ...discover.flatMap((p) => p.tracks), ...Object.values(extra)];
-    for (const t of all) if (!seen.has(t.id) && !t.unavailable && (fold(channelName(t.author)) === key || fold(t.title).startsWith(key + ' '))) { seen.add(t.id); out.push(t.id); }
+    for (const t of all) if (!seen.has(t.id) && !t.unavailable && (fold(channelName(t.author)) === key || fold(pretty(t).artist).split(/,|&| x | et /).some((x) => x.trim() === key))) { seen.add(t.id); out.push(t.id); }
     return out;
   }, [playlists, mine, extra, discover, key]);
   useEffect(() => {
@@ -200,9 +201,9 @@ export function CarView() {
       <button className="btn ghost sm" onClick={() => closePlayer()}>Quitter</button>
     </div>
     <div className="car-now">
-      {id ? <Thumb id={id} q="hqdefault" radius={22} /> : <div className="thumb ph" />}
-      <div className="car-title serif">{t?.title ?? 'Rien en lecture'}</div>
-      <div className="car-artist">{t ? channelName(t.author) : 'Lance tes favoris pour commencer'}</div>
+      {id ? <Thumb id={id} q="hqdefault" radius={24} /> : <div className="thumb ph" />}
+      <div className="car-title serif">{t ? pretty(t).song : 'Rien en lecture'}</div>
+      <div className="car-artist">{t ? pretty(t).artist : 'Lance tes favoris pour commencer'}</div>
       <Progress />
     </div>
     <div className="car-ctrl">
@@ -221,8 +222,8 @@ export function NewReleases() {
   const [items, setItems] = useState<Fresh[] | null>(null);
   const artists = useMemo(() => {
     const count = new Map<string, number>();
-    for (const l of log.slice(-1500)) { const t = trackById(l.i); const a = t ? channelName(t.author) : ''; if (a) count.set(a, (count.get(a) || 0) + l.s + 30); }
-    for (const id of history) { const t = trackById(id); const a = t ? channelName(t.author) : ''; if (a) count.set(a, (count.get(a) || 0) + 60); }
+    for (const l of log.slice(-1500)) { const t = trackById(l.i); const a = t ? pretty(t).artist.split(/,|&/)[0].trim() : ''; if (a) count.set(a, (count.get(a) || 0) + l.s + 30); }
+    for (const id of history) { const t = trackById(id); const a = t ? pretty(t).artist.split(/,|&/)[0].trim() : ''; if (a) count.set(a, (count.get(a) || 0) + 60); }
     return [...count].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([a]) => a);
   }, [log, history]);
   useEffect(() => {
@@ -251,13 +252,15 @@ export function NewReleases() {
 }
 
 // ---------- Ajouter plusieurs sons à une playlist ----------
-export function AddAllMenu({ ids, label = 'Tout ajouter à une playlist' }: { ids: string[]; label?: string }) {
+export function AddAllMenu({ ids, label = 'Tout ajouter à une playlist', icon }: { ids: string[]; label?: string; icon?: boolean }) {
   const mine = useStore((s) => s.mine);
   const [open, setOpen] = useState(false); const [name, setName] = useState('');
   if (!ids.length) return null;
   return <div className="menu-wrap" style={{ display: 'inline-block' }}>
-    <button className="btn ghost sm" onClick={() => setOpen(!open)}><Icon n="plus" size={16} />{label}</button>
+    {icon ? <button className="btn ghost del-btn" onClick={() => setOpen(!open)} aria-label={label} title={label}><Icon n="plus" size={18} /></button>
+      : <button className="btn ghost sm" onClick={() => setOpen(!open)}><Icon n="plus" size={16} />{label}</button>}
     {open && <div className="menu glass" style={{ left: 0, right: 'auto' }} role="menu">
+      {icon && <div className="menu-title">{label}</div>}
       {mine.map((p) => <button key={p.id} role="menuitem" onClick={() => { addManyToMine(p.id, ids); setOpen(false); }}><Icon n="disc" size={18} />{p.title}</button>)}
       <form className="menu-new" onSubmit={(e) => { e.preventDefault(); addManyToMine(null, ids, name); setOpen(false); setName(''); }}>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nouvelle playlist…" aria-label="Nom de la nouvelle playlist" />

@@ -1,7 +1,7 @@
 // Lecteur YouTube officiel (IFrame Player API) + file d'attente.
 // Le lecteur est toujours visible, à sa taille standard, avec ses propres commandes.
 import { getState, isBlocked, remember, setState, setTime, toast, trackById, type Playlist, type Track } from './store';
-import { playlistIdFromLink, channelName } from './clean';
+import { playlistIdFromLink, pretty } from './clean';
 import { canSearchYouTube, mixFor } from './yt';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -136,14 +136,14 @@ async function extendWithRadio(): Promise<boolean> {
     setState((st) => ({ web: { ...st.web, ...Object.fromEntries(found.map((t) => [t.id, t])) } }));
     remember(found.map((t) => t.id));
     const seedT = trackById(seed);
-    setState((st) => ({ queue: [...st.queue, ...found.map((t) => t.id)], base: [...st.base, ...found.map((t) => t.id)], source: st.source?.kind === 'radio' ? st.source : { kind: 'radio', title: `Radio · ${seedT ? channelName(seedT.author) || seedT.title : 'Écho'}` } }));
+    setState((st) => ({ queue: [...st.queue, ...found.map((t) => t.id)], base: [...st.base, ...found.map((t) => t.id)], source: st.source?.kind === 'radio' ? st.source : { kind: 'radio', title: `Radio · ${seedT ? pretty(seedT).artist || seedT.title : 'Écho'}` } }));
     return true;
   } catch { return false; } finally { radioBusy = false; }
 }
 // « Radio à partir de ce son » (menu d'un morceau)
 export async function radioFrom(id: string) {
   const t = trackById(id);
-  playList([id], id, { kind: 'radio', title: `Radio · ${t ? channelName(t.author) || t.title : 'Écho'}` });
+  playList([id], id, { kind: 'radio', title: `Radio · ${t ? pretty(t).artist || t.title : 'Écho'}` });
   toast('Radio lancée : des sons similaires vont suivre.');
   await extendWithRadio();
 }

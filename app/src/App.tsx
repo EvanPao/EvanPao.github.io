@@ -7,7 +7,7 @@ import { ScanCard, requestScan } from './scan';
 import { getState, go, moodOf, setState, trackById, useStore, type Playlist } from './lib/store';
 import { MOODS } from './lib/moods';
 import { thumbColor } from './lib/color';
-import { channelName } from './lib/clean';
+import { pretty } from './lib/clean';
 import { next, prev, seek, toggle } from './lib/player';
 import { getTime } from './lib/store';
 import { useWakeLock } from './lib/wake';
@@ -82,7 +82,7 @@ function TopNav({ wide }: { wide: boolean }) {
       <input value={q} onFocus={() => view.name !== 'search' && setState({ view: { name: 'search', q: '' } })} onChange={(e) => setState({ view: { name: 'search', q: e.target.value } })} placeholder={canSearchYouTube() ? 'Chercher un titre, un artiste…' : 'Chercher dans mes playlists'} aria-label="Rechercher" />
     </div> : <span style={{ flex: 1 }} />}
     <button className={'iconbtn ghost' + (view.name === 'settings' ? ' on' : '')} onClick={() => go({ name: 'settings' })} aria-label="Réglages"><Icon n="gear" size={20} /></button>
-    <ThemeToggle />
+    {wide && <ThemeToggle />}
   </header>;
 }
 
@@ -109,7 +109,7 @@ function Dock() {
     <div className="dock-row">
       <button className="dock-info" onClick={() => go({ name: 'player' })} aria-label="Ouvrir le lecteur">
         {id ? <Thumb id={id} w={52} radius={8} /> : <div className="thumb ph" style={{ width: 52 }} />}
-        <span className="tt"><b>{t?.title ?? 'Rien en lecture'}</b><small>{t ? channelName(t.author) : 'Choisis une playlist'}</small></span>
+        <span className="tt"><b>{t ? pretty(t).song : 'Rien en lecture'}</b><small>{t ? pretty(t).artist : 'Choisis une playlist'}</small></span>
       </button>
       <button className="iconbtn" onClick={toggle} aria-label={playing ? 'Pause' : 'Lecture'}><Icon n={playing ? 'pause' : 'play'} /></button>
       <button className="iconbtn" onClick={() => next()} aria-label="Suivant"><Icon n="next" /></button>
@@ -148,13 +148,13 @@ export default function App() {
   const playing = useStore((s) => s.playing);
   useEffect(() => { // app PC : icône près de l'horloge + pas de mise en veille pendant la musique
     const t = id ? trackById(id) : undefined;
-    (window as unknown as { echo?: { setState?: (p: boolean, t: string, a?: string, id?: string) => void } }).echo?.setState?.(playing, t ? t.title : '', t ? channelName(t.author) : '', id || '');
+    (window as unknown as { echo?: { setState?: (p: boolean, t: string, a?: string, id?: string) => void } }).echo?.setState?.(playing, t ? pretty(t).song : '', t ? pretty(t).artist : '', id || '');
   }, [playing, id]);
   useEffect(() => {
     const t = id ? trackById(id) : undefined;
-    document.title = t ? `${t.title} · Écho` : 'Écho';
+    document.title = t ? `${pretty(t).song} · Écho` : 'Écho';
     if ('mediaSession' in navigator && t && !(window as unknown as { echo?: { ios?: boolean } }).echo?.ios) {
-      navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: channelName(t.author), artwork: [{ src: `https://i.ytimg.com/vi/${t.id}/mqdefault.jpg`, sizes: '320x180', type: 'image/jpeg' }] });
+      navigator.mediaSession.metadata = new MediaMetadata({ title: pretty(t).song, artist: pretty(t).artist, artwork: [{ src: `https://i.ytimg.com/vi/${t.id}/mqdefault.jpg`, sizes: '320x180', type: 'image/jpeg' }] });
       navigator.mediaSession.setActionHandler('nexttrack', () => next()); navigator.mediaSession.setActionHandler('previoustrack', prev);
       navigator.mediaSession.setActionHandler('play', toggle); navigator.mediaSession.setActionHandler('pause', toggle);
     }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './components/Icons';
-import { Controls, Empty, MoodChip, MoodPicker, NowInfo, Progress, Thumb, TrackRow, Viz, Vinyl, moodVars } from './components/ui';
+import { Controls, Empty, MoodChip, NowInfo, Progress, Thumb, TrackRow, Viz, Vinyl, moodVars } from './components/ui';
 import { LyricsPanel, QueuePanel, Tabs } from './components/Panels';
 import { PlayerSlot } from './components/PlayerHost';
 import { closePlayer, getState, go, isBlocked, moodOf, playlistMood, setState, toast, useStore, type Playlist, type Track } from './lib/store';
@@ -8,7 +8,7 @@ import { canSearchYouTube, searchYouTube } from './lib/yt';
 import { AddAllMenu, NewReleases, StatsCard } from './views2';
 import { backupNow } from './lib/data';
 import { MOODS, dominantMood, type Mood } from './lib/moods';
-import { fold } from './lib/clean';
+import { fold, pretty } from './lib/clean';
 import { addLink, addSearch, moveInMine, createMine, deleteMine, playList, removeFromMine, removeLink, renameMine } from './lib/player';
 import { requestScan } from './scan';
 import { wakeHint, wakeLockSupported } from './lib/wake';
@@ -63,10 +63,11 @@ function DeleteMine({ p }: { p: Playlist }) {
 
 function PlaylistCard({ p, w }: { p: Playlist; w?: number }) {
   const m = playlistMood(p); const cover = coverOf(p);
-  return <button className="pl" style={{ ...moodVars(m), width: w }} onClick={() => go({ name: 'playlist', id: p.id })}>
-    <div className="pl-zone"><Vinyl size={0} spin={false} />{cover ? <Thumb id={cover} /> : <div className="thumb ph" />}</div>
+  const live = useStore((s) => s.source?.id === p.id && s.playing); // le vinyle sort seulement pour la playlist en cours
+  return <button className={'pl' + (live ? ' live' : '')} style={{ ...moodVars(m), width: w }} onClick={() => go({ name: 'playlist', id: p.id })}>
+    <div className="pl-zone">{live && <Vinyl size={0} spin />}{cover ? <Thumb id={cover} q="hqdefault" /> : <div className="thumb ph" />}</div>
     <b className="serif">{p.title}</b>
-    <small>{p.error === 'private' ? 'Privée ou introuvable' : `${p.tracks.length} titres`} · <span className="mdot" /> {MOODS[m].name}</small>
+    <small>{p.error === 'private' ? 'Privée ou introuvable' : `${p.tracks.length} titre${p.tracks.length > 1 ? 's' : ''}`}{live ? ' · en lecture' : ''}</small>
   </button>;
 }
 
@@ -154,7 +155,6 @@ export function PlaylistView({ id }: { id: string }) {
   const curId = useStore((s) => s.queue[s.index]);
   const srcId = useStore((s) => s.source?.id);
   const [q, setQ] = useState('');
-  const [pick, setPick] = useState(false);
   if (!p) return <div className="view"><Empty title="Playlist introuvable" /></div>;
   if (isMine && !p.tracks.length) return <div className="view">
     <div className="kicker">Créée dans Écho</div>
@@ -168,26 +168,25 @@ export function PlaylistView({ id }: { id: string }) {
   const src = { kind: 'playlist' as const, id: p.id, title: p.title };
   return <div className="view" style={moodVars(m)}>
     <div className="pl-head">
-      <div className="pl-zone big"><Vinyl size={0} spin={srcId === p.id} />{cover && <Thumb id={cover} q="hqdefault" />}</div>
+      <div className={'pl-zone big' + (srcId === p.id ? ' live' : '')}>{srcId === p.id && <Vinyl size={0} spin />}{cover && <Thumb id={cover} q="hqdefault" />}</div>
       <div>
-        <div className="kicker">{isChart ? 'Classement YouTube' : isMine ? 'Créée dans Écho' : 'Playlist'} · {p.tracks.length} titres</div>
+        <div className="kicker">{isChart ? 'Classement YouTube' : isMine ? 'Créée dans Écho' : 'Playlist'} · {p.tracks.length} titre{p.tracks.length > 1 ? 's' : ''}</div>
         {edit ? <form onSubmit={(e) => { e.preventDefault(); renameMine(p.id, (e.currentTarget.elements.namedItem('n') as HTMLInputElement).value); setEdit(false); }}>
           <input name="n" className="title serif rename" defaultValue={p.title} autoFocus onBlur={(e) => { renameMine(p.id, e.target.value); setEdit(false); }} aria-label="Nom de la playlist" />
         </form> : <h1 className="title serif">{p.title}</h1>}
-        <div className="row"><MoodChip mood={m} onClick={() => setPick(!pick)} /><span className="soft small">{pick ? 'Choisis l’ambiance de la playlist :' : 'touche pour changer'}</span></div>
-        {pick && <MoodPicker id={'pl:' + p.id} onDone={() => setPick(false)} />}
-        <div className="row" style={{ marginTop: 18 }}>
-          <button className="btn" onClick={() => playList(ids, undefined, src, false)}><Icon n="play" size={18} />Lire</button>
-          <button className="btn ghost" onClick={() => playList(ids, undefined, src, true)}><Icon n="shuffle" size={18} />Aléatoire</button>
+        <div className="actions">
+          <button className="btn play-main" onClick={() => playList(ids, undefined, src, false)}><Icon n="play" size={18} />Lire</button>
+          <button className="btn ghost del-btn" onClick={() => playList(ids, undefined, src, true)} aria-label="Lecture aléatoire" title="Aléatoire"><Icon n="shuffle" size={18} /></button>
           {isMine ? <>
-            <button className="btn ghost del-btn" onClick={() => setEdit(true)} aria-label="Renommer la playlist"><Icon n="pencil" size={18} /></button>
+            {p.tracks.length > 1 && <button className={'btn ghost del-btn' + (order ? ' on' : '')} onClick={() => setOrder(!order)} aria-label={order ? 'Terminer' : 'Changer l’ordre'} title="Changer l’ordre"><Icon n="grip" size={18} /></button>}
+            <button className="btn ghost del-btn" onClick={() => setEdit(true)} aria-label="Renommer la playlist" title="Renommer"><Icon n="pencil" size={18} /></button>
             <DeleteMine p={p} />
-          </> : <a className="btn ghost" href={`https://www.youtube.com/playlist?list=${p.id}`} target="_blank" rel="noreferrer"><Icon n="ext" size={18} />YouTube</a>}
+          </> : <>
+            <AddAllMenu ids={ids} icon label="Copier dans mes playlists" />
+            <a className="btn ghost del-btn" href={`https://www.youtube.com/playlist?list=${p.id}`} target="_blank" rel="noreferrer" aria-label="Ouvrir sur YouTube" title="Ouvrir sur YouTube"><Icon n="ext" size={18} /></a>
+          </>}
         </div>
-        <div className="row" style={{ marginTop: 10 }}>
-          {isMine ? p.tracks.length > 1 && <button className={'btn ghost sm' + (order ? ' on' : '')} onClick={() => setOrder(!order)}><Icon n="grip" size={16} />{order ? 'Terminé' : 'Changer l’ordre'}</button>
-            : <AddAllMenu ids={ids} label="Copier dans mes playlists" />}
-        </div>
+        {order && <p className="soft small" style={{ margin: '10px 0 0' }}>Utilise ↑ ↓ à droite des sons, puis retouche <Icon n="grip" size={13} /> pour terminer.</p>}
       </div>
     </div>
     <div className="filter"><Icon n="search" size={18} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Filtrer dans « ${p.title} »`} aria-label="Filtrer" /></div>
@@ -402,8 +401,8 @@ function TrendStrip() {
   return <>
     <div className="sec-head"><h2>Tendances du moment</h2><button className="linkbtn" onClick={() => go({ name: 'discover' })}>Tout voir</button></div>
     <div className="trend-row">{top.tracks.slice(0, 10).map((t, i) => <button key={t.id} className="trend" onClick={() => playList(ids, t.id, src)} title={t.title}>
-      <span className="trend-img"><Thumb id={t.id} /><b className="rank">{i + 1}</b></span>
-      <span className="tt"><b>{t.title}</b><small>{t.author}</small></span>
+      <span className="trend-img"><Thumb id={t.id} q="hqdefault" /><b className="rank">{i + 1}</b></span>
+      <span className="tt"><b>{pretty(t).song}</b><small>{pretty(t).artist}</small></span>
     </button>)}</div>
   </>;
 }
