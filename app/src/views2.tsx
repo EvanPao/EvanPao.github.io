@@ -7,6 +7,8 @@ import { channelName, fold, pretty } from './lib/clean';
 import { addManyToMine, next, playList, prev, toggle } from './lib/player';
 import { backupNow, importFile, syncChunks } from './lib/data';
 import { canSearchYouTube, latestFrom, searchYouTube, type Fresh } from './lib/yt';
+import { THEMES, THEME_KEYS, type ThemeKey } from './lib/themes';
+import { MOODS } from './lib/moods';
 
 const isIOSApp = () => !!(window as unknown as { echo?: { ios?: boolean } }).echo?.ios;
 const day = (t: number) => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -25,10 +27,7 @@ export function Settings() {
   return <div className="view settings">
     <h1 className="title serif">Réglages</h1>
 
-    <section className="card glass set">
-      <h2>Apparence</h2>
-      <div className="row" style={{ justifyContent: 'space-between' }}><span className="soft">Jour, auto ou nuit</span><ThemeToggle /></div>
-    </section>
+    <ThemePicker />
 
     <section className="card glass set">
       <h2>Sauvegarde</h2>
@@ -74,6 +73,30 @@ export function Settings() {
       <button className="btn ghost" onClick={() => go({ name: 'stats' })}><Icon n="chart" size={18} />Voir mes stats</button>
     </section>
   </div>;
+}
+
+// ---------- Thèmes ----------
+function ThemePicker() {
+  const pal = useStore((s) => s.palette) as ThemeKey; const curId = useStore((s) => s.queue[s.index]);
+  const tpref = useStore((s) => s.theme);
+  const night = tpref === 'night' || (tpref === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  const moods = Object.values(MOODS);
+  return <section className="card glass set">
+    <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}><h2 style={{ margin: 0 }}>Thème</h2><ThemeToggle /></div>
+    <p className="soft" style={{ marginTop: 0 }}>Le style d’Écho : couleurs du fond, des vinyles et des boutons.</p>
+    <div className="themes">{THEME_KEYS.map((k) => {
+      const t = THEMES[k];
+      const label = t.a ? `conic-gradient(from 210deg, ${t.a}, ${t.b}, ${t.a})` : k === 'ambiance' ? `conic-gradient(${moods.map((m) => m.a).join(', ')}, ${moods[0].a})` : undefined;
+      const bg = t.a ? (night ? t.night : t.paper) : undefined;
+      return <button key={k} className={'theme-card' + (pal === k ? ' on' : '')} onClick={() => setState({ palette: k })} aria-pressed={pal === k}
+        style={{ background: bg ? `radial-gradient(120% 90% at 20% 0%, color-mix(in srgb, ${t.a} 26%, transparent), transparent 60%), ${bg}` : undefined, color: bg ? (night ? '#f5f2ee' : '#17151a') : undefined }}>
+        <span className="theme-disc">
+          <span className="theme-label" style={{ background: label }}>{k === 'pochette' && curId ? <Thumb id={curId} w={44} radius={22} /> : null}</span>
+        </span>
+        <b>{t.name}</b><small>{t.line}</small>
+      </button>;
+    })}</div>
+  </section>;
 }
 
 // ---------- Stats ----------

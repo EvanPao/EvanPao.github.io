@@ -2,10 +2,11 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Icon } from './Icons';
 import { getState, go, isBlocked, moodOf, setState, toast, trackById, useStore, useTime, type Track } from '../lib/store';
 import { MOODS, MOOD_KEYS, type Mood } from '../lib/moods';
+import { colorsFor } from '../lib/themes';
 import { fmtTime, pretty, thumb } from '../lib/clean';
 import { addToMine, addToQueue, createMine, cycleRepeat, radioFrom, next, playNext, prev, seek, toggle, toggleFavorite, toggleShuffle } from '../lib/player';
 
-export const moodVars = (m: Mood) => ({ '--a': MOODS[m].a, '--b': MOODS[m].b }) as CSSProperties;
+export const moodVars = (m: Mood) => { const c = colorsFor(m); return { '--a': c.a, '--b': c.b } as CSSProperties; };
 
 export function Wordmark({ size = 30 }: { size?: number }) {
   return <button className="wordmark" style={{ fontSize: size }} onClick={() => go({ name: 'home' })} aria-label="Accueil Écho">écho<span className="dot" /></button>;
@@ -16,11 +17,20 @@ export function Vinyl({ size, spin = true, style }: { size: number; spin?: boole
   return <div className={'vinyl' + (spin ? ' spin' : '') + (spin && !playing ? ' paused' : '')} style={{ ...(size ? { width: size, height: size } : {}), ...style }} aria-hidden="true" />;
 }
 
-export function Thumb({ id, w, q = 'mqdefault', radius }: { id: string; w?: number | string; q?: 'mqdefault' | 'hqdefault'; radius?: number }) {
-  const [src, setSrc] = useState(thumb(id, q));
-  useEffect(() => setSrc(thumb(id, q)), [id, q]);
-  return <div className={'thumb' + (src.includes('hqdefault') ? ' hq' : '')} style={{ width: w, borderRadius: radius }}>
-    <img src={src} alt="" loading="lazy" onError={() => q !== 'mqdefault' && setSrc(thumb(id, 'mqdefault'))} />
+// Pochette nette : grande image (1280×720, recadrée en carré) pour les grandes pochettes, sinon 480×360 ;
+// repli automatique si YouTube n'a pas la grande version (il renvoie alors une vignette grise de 120 px).
+type Q = 'maxresdefault' | 'sddefault' | 'hqdefault' | 'mqdefault';
+export function Thumb({ id, w, radius }: { id: string; w?: number | string; q?: string; radius?: number }) {
+  const big = typeof w !== 'number' || w >= 100;
+  const chain: Q[] = big ? ['maxresdefault', 'sddefault', 'hqdefault'] : ['hqdefault', 'mqdefault'];
+  const [k, setK] = useState(0);
+  const [ok, setOk] = useState(false);
+  useEffect(() => { setK(0); setOk(false); }, [id, big]);
+  const q = chain[Math.min(k, chain.length - 1)];
+  const nextQ = () => { if (k < chain.length - 1) { setK(k + 1); setOk(false); } else setOk(true); };
+  return <div className={'thumb' + (q === 'sddefault' || q === 'hqdefault' ? ' hq' : '')} style={{ width: w, borderRadius: radius }}>
+    <img key={q} src={thumb(id, q)} alt="" loading="lazy" decoding="async" className={ok ? 'ok' : ''}
+      onLoad={(e) => { if (e.currentTarget.naturalWidth <= 120 && k < chain.length - 1) nextQ(); else setOk(true); }} onError={nextQ} />
   </div>;
 }
 

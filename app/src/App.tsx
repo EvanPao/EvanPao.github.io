@@ -15,6 +15,7 @@ import { ArtistView, CarView, Settings, Stats } from './views2';
 import { applySync } from './lib/data';
 import { closePlayer, toast } from './lib/store';
 import { canSearchYouTube } from './lib/yt';
+import { THEMES, type ThemeKey } from './lib/themes';
 
 function useWide() {
   const q = '(min-width: 1000px)';
@@ -154,7 +155,7 @@ export default function App() {
     const t = id ? trackById(id) : undefined;
     document.title = t ? `${pretty(t).song} · Écho` : 'Écho';
     if ('mediaSession' in navigator && t && !(window as unknown as { echo?: { ios?: boolean } }).echo?.ios) {
-      navigator.mediaSession.metadata = new MediaMetadata({ title: pretty(t).song, artist: pretty(t).artist, artwork: [{ src: `https://i.ytimg.com/vi/${t.id}/mqdefault.jpg`, sizes: '320x180', type: 'image/jpeg' }] });
+      navigator.mediaSession.metadata = new MediaMetadata({ title: pretty(t).song, artist: pretty(t).artist, artwork: [{ src: `https://i.ytimg.com/vi/${t.id}/hqdefault.jpg`, sizes: '480x360', type: 'image/jpeg' }] });
       navigator.mediaSession.setActionHandler('nexttrack', () => next()); navigator.mediaSession.setActionHandler('previoustrack', prev);
       navigator.mediaSession.setActionHandler('play', toggle); navigator.mediaSession.setActionHandler('pause', toggle);
     }
@@ -175,11 +176,15 @@ export default function App() {
     return () => removeEventListener('keydown', k);
   }, []);
   const mood = MOODS[m || 'pop'];
-  const style = { '--a': mood.a, '--b': mood.b, '--tc': tc || mood.b } as CSSProperties;
+  const pal = useStore((s) => s.palette) as ThemeKey; const th = THEMES[pal] || THEMES.ambiance;
+  // couleurs : thème fixe, couleurs de la pochette, ou ambiance du morceau
+  const [ca, cb] = th.a ? [th.a, th.b!] : pal === 'pochette' && tc ? [tc, `color-mix(in oklch, ${tc} 55%, ${mood.b})`] : [mood.a, mood.b];
+  const style = { '--a': ca, '--b': cb, '--tc': th.a ? th.b : tc || mood.b, ...(th.paper ? { '--paper': th.paper, '--night': th.night } : {}) } as CSSProperties;
   useEffect(() => {
-    document.documentElement.style.background = night ? '#0b0a0e' : '#f8f6f3';
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', night ? '#0b0a0e' : '#f8f6f3');
-  }, [night]);
+    const bg = night ? th.night || '#0b0a0e' : th.paper || '#f8f6f3';
+    document.documentElement.style.background = bg;
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', bg);
+  }, [night, th]);
   const isPlayer = view.name === 'player' || view.name === 'car';
   useEffect(() => { // mode voiture automatique (CarPlay, app iPhone) + codes de synchronisation reçus par l'app
     const w = window as unknown as { __echoCarState?: boolean; __echoImport?: (h: string) => void; __echoPendingImport?: string };
@@ -210,7 +215,7 @@ export default function App() {
     case 'car': main = <CarView />; break;
     case 'player': main = <PlayerView tab={view.tab ?? (wide ? 'queue' : undefined)} wide={wide} />; break;
   }
-  return <div className={`app ${night ? 'night' : 'day'} ${wide ? 'wide' : 'narrow'} ${isPlayer ? 'is-player' : ''}`} style={style}>
+  return <div className={`app ${night ? 'night' : 'day'} ${wide ? 'wide' : 'narrow'} ${isPlayer ? 'is-player' : ''} t-${pal}`} style={style}>
     <div className="mesh" /><div className="grain" />
     <div className="layer">
       {!(isPlayer && !wide) && view.name !== 'car' && <TopNav wide={wide} />}
