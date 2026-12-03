@@ -12,8 +12,7 @@ import { requestScan } from './scan';
 import { wakeHint, wakeLockSupported } from './lib/wake';
 
 function greeting() {
-  const h = new Date().getHours();
-  return h < 5 ? 'Bonne nuit' : h < 12 ? 'Bonjour' : h < 18 ? 'Bon après-midi' : 'Bonsoir';
+  return 'Bonjour Evan';
 }
 function moment() { const h = new Date().getHours(); return h < 5 || h >= 18 ? 'Ce soir' : h < 12 ? 'Ce matin' : 'Cet après-midi'; }
 const dateLabel = () => new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, (c) => c.toUpperCase()) + ' · ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });

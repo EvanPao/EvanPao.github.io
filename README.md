@@ -31,7 +31,8 @@
   - « Tendances du moment » sur l'accueil ;
   - « Dans ton style » : les tendances qui ne sont pas encore dans tes playlists, dans les ambiances que tu écoutes le plus.
 - **Favoris :** le cœur ♡ sur chaque morceau, et une page Favoris.
-- **Recherche :** dans tes playlists, par titre, artiste ou ambiance (« rap », « jazz »…).
+- **Recherche :** dans les apps iPhone et PC, dans tout YouTube (titre, artiste, album), en plus de tes playlists. Sur le site dans un navigateur, seulement dans tes playlists (le navigateur refuse la recherche YouTube).
+- **Playlists créées dans Écho :** bouton ⋯ d'un morceau → « Ajouter à une playlist ». Renommer, supprimer, retirer un son depuis la page de la playlist. Elles sont gardées sur l'appareil (iPhone et PC séparés).
 - **Paroles :**
   - recherchées automatiquement sur **LRCLIB** (base libre et gratuite), synchronisées quand c'est possible ; touche une ligne pour y aller ;
   - sinon, tu peux les coller toi-même : elles sont gardées.
