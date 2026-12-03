@@ -73,7 +73,7 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
         let nc = NotificationCenter.default
         nc.addObserver(self, selector: #selector(wentBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
         nc.addObserver(self, selector: #selector(audioInterrupted(_:)), name: AVAudioSession.interruptionNotification, object: nil)
-        nc.addObserver(self, selector: #selector(routeChanged), name: AVAudioSession.routeChangeNotification, object: nil)
+        nc.addObserver(self, selector: #selector(routeChanged(_:)), name: AVAudioSession.routeChangeNotification, object: nil)
         WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "echo-ads", encodedContentRuleList: Scripts.rules) { [weak self] list, _ in
             guard let self = self else { return }
             if let list = list { self.web.configuration.userContentController.add(list) }
@@ -86,8 +86,10 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
         guard let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
         if type == "frame" { playerFrame = message.frameInfo; return }
         if type == "save", let name = body["name"] as? String, let text = body["text"] as? String { share(name: name, text: text); return }
-        if type == "media", let action = body["action"] as? String, action == "next" || action == "prev" {
-            change("window.__echoMedia('\(action)')")
+        if type == "media", let action = body["action"] as? String {
+            if action == "next" || action == "prev" { change("window.__echoMedia('\(action)')") }
+            else if action == "pause" { wantPlaying = false; keepAlive.stop() }
+            else if action == "play" { wantPlaying = true }
             return
         }
         if type == "state" {
@@ -148,7 +150,15 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private func page(_ js: String) { web.evaluateJavaScript(js) { _, _ in } }
 
     // MARK: CarPlay : mode voiture automatique
-    @objc private func routeChanged() { DispatchQueue.main.async { self.reportCar() } }
+    // Écouteurs retirés, Bluetooth ou CarPlay déconnecté : on met en pause (comme toute app musique) et on ne relance pas.
+    @objc private func routeChanged(_ n: Notification) {
+        let raw = n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+        let gone = raw.flatMap { AVAudioSession.RouteChangeReason(rawValue: $0) } == .oldDeviceUnavailable
+        DispatchQueue.main.async {
+            if gone { self.wantPlaying = false; self.keepAlive.stop(); self.inPlayer("window.__echoPause && window.__echoPause()") }
+            self.reportCar()
+        }
+    }
 
     private func reportCar() {
         let car = AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .carAudio }
@@ -236,15 +246,33 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
 
     private func loadArtwork(_ id: String) {
         artworkId = id; artwork = nil
-        guard let url = URL(string: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg") else { return }
+        fetchArtwork(id, ["maxresdefault", "sddefault", "hqdefault"])
+    }
+
+    // Pochette HD sur l'écran verrouillé et CarPlay (repli si la vidéo n'a pas de version HD), recadrée en carré.
+    private func fetchArtwork(_ id: String, _ qs: [String]) {
+        guard let q = qs.first, let url = URL(string: "https://i.ytimg.com/vi/\(id)/\(q).jpg") else { return }
         URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
-            guard let data = data, let img = UIImage(data: data) else { return }
+            guard let data = data, let raw = UIImage(data: data), raw.size.width > 130 else {
+                DispatchQueue.main.async { self?.fetchArtwork(id, Array(qs.dropFirst())) }; return
+            }
+            let img = EchoViewController.square(raw, letterbox: q != "maxresdefault")
             DispatchQueue.main.async {
                 guard let self = self, self.artworkId == id else { return }
                 self.artwork = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
                 self.updateNowPlaying()
             }
         }.resume()
+    }
+
+    static func square(_ img: UIImage, letterbox: Bool) -> UIImage {
+        guard let cg = img.cgImage else { return img }
+        let w = CGFloat(cg.width), h = CGFloat(cg.height)
+        let content = letterbox ? w * 9 / 16 : h   // les images 4:3 ont des bandes noires autour d'un 16:9
+        let side = min(content, w)
+        let rect = CGRect(x: (w - side) / 2, y: (h - side) / 2, width: side, height: side).integral
+        guard let c = cg.cropping(to: rect) else { return img }
+        return UIImage(cgImage: c, scale: 1, orientation: img.imageOrientation)
     }
 
     // MARK: navigation

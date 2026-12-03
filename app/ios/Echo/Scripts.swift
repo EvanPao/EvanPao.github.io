@@ -36,13 +36,20 @@ enum Scripts {
         if (ms && ms.setActionHandler) {
           var orig = ms.setActionHandler.bind(ms);
           var send = function (a) { return function () { try { webkit.messageHandlers.echo.postMessage({ type: 'media', action: a }); } catch (e) {} }; };
-          var mine = { nexttrack: send('next'), previoustrack: send('prev') };
+          var vid = function () { return document.querySelector('video'); };
+          // Pause / lecture depuis l'écran verrouillé, le centre de contrôle, les écouteurs ou CarPlay :
+          // on prévient l'app que c'est TOI qui as choisi, pour qu'elle ne relance pas toute seule.
+          var mine = {
+            nexttrack: send('next'), previoustrack: send('prev'),
+            pause: function () { send('pause')(); var v = vid(); if (v && !v.paused) v.pause(); },
+            play: function () { send('play')(); var v = vid(); if (v && v.paused) { var p = v.play(); if (p && p.catch) p.catch(function () {}); } }
+          };
           ms.setActionHandler = function (name, fn) {
             if (name === 'seekbackward' || name === 'seekforward') return orig(name, null);
-            if (name === 'nexttrack' || name === 'previoustrack') return orig(name, mine[name]);
+            if (mine[name]) return orig(name, mine[name]);
             return orig(name, fn);
           };
-          var apply = function () { try { orig('seekbackward', null); orig('seekforward', null); orig('nexttrack', mine.nexttrack); orig('previoustrack', mine.previoustrack); } catch (e) {} };
+          var apply = function () { try { orig('seekbackward', null); orig('seekforward', null); for (var k in mine) orig(k, mine[k]); } catch (e) {} };
           apply(); setInterval(apply, 2000);
         }
       } catch (e) {}

@@ -13,8 +13,8 @@ targets:
       properties:
         CFBundleDisplayName: "Echo"
         CFBundleName: "Echo"
-        CFBundleShortVersionString: "1.5"
-        CFBundleVersion: "6"
+        CFBundleShortVersionString: "1.6"
+        CFBundleVersion: "7"
         UILaunchScreen:
           UIColorName: ""
         UIBackgroundModes: [audio]
