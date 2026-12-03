@@ -10,6 +10,7 @@ const { installPlayer } = require('./player-net.cjs');
 const alive = () => !!win && !win.isDestroyed() && !win.webContents.isDestroyed();
 let win = null, tray = null, quitting = false, told = false;
 let now = { playing: false, title: '', artist: '', id: '' }, blocker = -1;
+let vol = { v: 100, muted: false };
 let mini = null, prefs = { notify: true }, update = null, lastNotified = '';
 const REPO = 'EvanPao/EvanPao.github.io';
 const EXE = process.env.PORTABLE_EXECUTABLE_FILE || '';
@@ -173,7 +174,7 @@ async function createWindow() {
     if (mini) { mini.close(); return; }
     let pos = null; try { pos = JSON.parse(fs.readFileSync(miniFile, 'utf8')); } catch { /* */ }
     const wa = screen.getPrimaryDisplay().workArea;
-    const W = 380, H = 96;
+    const W = 400, H = 112;
     const inside = pos && screen.getAllDisplays().some((d) => pos.x >= d.workArea.x && pos.y >= d.workArea.y && pos.x + W <= d.workArea.x + d.workArea.width && pos.y + H <= d.workArea.y + d.workArea.height);
     mini = new BrowserWindow({ width: W, height: H, x: inside ? pos.x : wa.x + wa.width - W - 16, y: inside ? pos.y : wa.y + wa.height - H - 16,
       frame: false, transparent: true, resizable: false, maximizable: false, fullscreenable: false, alwaysOnTop: true, skipTaskbar: true, show: false,
@@ -181,7 +182,7 @@ async function createWindow() {
       webPreferences: { preload: path.join(__dirname, 'mini-preload.cjs'), contextIsolation: true, sandbox: true } });
     mini.setAlwaysOnTop(true, 'floating');
     mini.loadFile(path.join(__dirname, 'mini.html'));
-    mini.once('ready-to-show', () => { mini.showInactive(); mini.webContents.send('mini-state', now); });
+    mini.once('ready-to-show', () => { mini.showInactive(); mini.webContents.send('mini-state', now); mini.webContents.send('mini-vol', vol); });
     mini.on('moved', () => { try { const [x, y] = mini.getPosition(); fs.writeFileSync(miniFile, JSON.stringify({ x, y })); } catch { /* */ } });
     mini.on('closed', () => { mini = null; });
   }
@@ -190,6 +191,9 @@ async function createWindow() {
     if (a === 'open') { show(); return; }
     if (a === 'close') { mini?.close(); return; }
     if (['toggle', 'next', 'prev'].includes(a)) send(a);
+    // volume réglé depuis le mini-lecteur
+    const m = /^vol:(\d{1,3})$/.exec(String(a)); if (m && alive()) win.webContents.send('echo-volume', Math.min(100, +m[1]));
+    if (a === 'mute' && alive()) win.webContents.send('echo-volume', 'mute');
   });
   ipcMain.removeAllListeners('echo-mini');
   ipcMain.on('echo-mini', toggleMini);
@@ -207,6 +211,8 @@ async function createWindow() {
   const bg = (on) => { if (alive()) win.webContents.send('echo-bg', on); };
   win.on('minimize', () => bg(true)); win.on('hide', () => bg(true)); win.on('restore', () => bg(false)); win.on('show', () => bg(false));
   // position de lecture pour le mini-lecteur
+  ipcMain.removeAllListeners('echo-vol');
+  ipcMain.on('echo-vol', (_e, v, muted) => { vol = { v: Math.max(0, Math.min(100, +v || 0)), muted: !!muted }; if (mini && !mini.isDestroyed()) mini.webContents.send('mini-vol', vol); });
   ipcMain.removeAllListeners('echo-progress');
   ipcMain.on('echo-progress', (_e, t, d) => { if (mini && !mini.isDestroyed()) mini.webContents.send('mini-progress', { t: +t || 0, d: +d || 0 }); });
   ipcMain.removeAllListeners('echo-restart');

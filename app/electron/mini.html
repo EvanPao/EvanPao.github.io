@@ -3,42 +3,57 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src https://i.ytimg.com data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
 <title>Écho · mini-lecteur</title>
 <style>
-  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font: 13px/1.3 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; color: #f5f2ee; user-select: none; }
-  .card { position: absolute; inset: 6px; border-radius: 18px; overflow: hidden; display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 10px;
-    background: #141218; box-shadow: 0 8px 24px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.08); -webkit-app-region: drag; }
-  .bg { position: absolute; inset: -30%; background-size: cover; background-position: center; filter: blur(30px) saturate(1.6); opacity: .45; z-index: 0; transition: background-image .6s; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font: 13px/1.3 "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; color: #f7f3ef; user-select: none;
+    -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+  .card { position: absolute; inset: 6px; border-radius: 20px; overflow: hidden; display: flex; align-items: center; gap: 14px; padding: 12px 12px 16px 12px;
+    background: #15121a; box-shadow: 0 10px 28px rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.09), inset 0 1px 0 rgba(255,255,255,.08); -webkit-app-region: drag; }
+  .bg { position: absolute; inset: -40%; background-size: cover; background-position: center; filter: blur(34px) saturate(1.7) brightness(.8); opacity: .55; z-index: 0; transition: background-image .6s; }
+  .card::after { content: ''; position: absolute; inset: 0; z-index: 0; background: linear-gradient(90deg, rgba(14,11,18,.35), rgba(14,11,18,.7)); pointer-events: none; }
   .card > *:not(.bg) { position: relative; z-index: 1; }
-  .cover { width: 64px; height: 64px; border-radius: 10px; background: #2a2730 center / auto 134% no-repeat; flex: none; box-shadow: 0 6px 16px rgba(0,0,0,.4); }
-  .txt { flex: 1; min-width: 0; }
-  .txt b { display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .txt small { display: block; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
-  .ctl { display: flex; align-items: center; gap: 2px; -webkit-app-region: no-drag; }
-  button { -webkit-app-region: no-drag; background: none; border: 0; color: inherit; cursor: pointer; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; transition: background .15s, transform .1s; }
-  button:hover { background: rgba(255,255,255,.1); } button:active { transform: scale(.92); }
-  .play { width: 42px; height: 42px; background: linear-gradient(135deg, #ff4f7b, #ff8a3d); color: #fff; box-shadow: 0 6px 16px -4px rgba(255,79,123,.6); }
+  .cover { width: 72px; height: 72px; border-radius: 13px; background: #2a2730 center / cover no-repeat; flex: none; box-shadow: 0 8px 20px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.08); }
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .txt b { display: block; font-size: 14.5px; font-weight: 650; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .txt small { display: block; font-size: 12.5px; color: rgba(247,243,239,.68); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+  .row { display: flex; align-items: center; gap: 2px; -webkit-app-region: no-drag; }
+  button { -webkit-app-region: no-drag; background: none; border: 0; color: inherit; cursor: pointer; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; transition: background .15s, transform .1s; padding: 0; }
+  button:hover { background: rgba(255,255,255,.12); } button:active { transform: scale(.9); }
+  .play { width: 38px; height: 38px; background: linear-gradient(135deg, #ff4f7b, #ff8a3d); color: #fff; box-shadow: 0 6px 16px -4px rgba(255,79,123,.65); margin: 0 2px; }
   .play:hover { background: linear-gradient(135deg, #ff6b90, #ffa05c); }
+  svg { width: 19px; height: 19px; fill: currentColor; display: block; }
+  .vol { display: flex; align-items: center; gap: 4px; margin-left: auto; padding-left: 6px; }
+  .vol button { width: 30px; height: 30px; }
+  .vol.off button { color: #ff7a8a; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 78px; height: 18px; background: transparent; cursor: pointer; margin: 0; --p: 100%; }
+  input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(90deg, #ff5c80 var(--p), rgba(255,255,255,.2) var(--p)); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: #fff; margin-top: -4px; box-shadow: 0 1px 4px rgba(0,0,0,.5); transform: scale(0); transition: transform .15s; }
+  .vol:hover input[type=range]::-webkit-slider-thumb { transform: scale(1); }
   .bar { position: absolute !important; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,.1); z-index: 2; }
   .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ff4f7b, #ff8a3d); border-radius: 0 3px 3px 0; transition: width 1s linear; }
   .cover { position: relative; }
-  .eq { position: absolute; left: 6px; bottom: 6px; display: none; gap: 2px; align-items: flex-end; height: 12px; }
+  .eq { position: absolute; left: 7px; bottom: 7px; display: none; gap: 2px; align-items: flex-end; height: 12px; }
   .playing .eq { display: flex; }
   .eq i { width: 3px; border-radius: 2px; background: #fff; animation: eq .9s ease-in-out infinite; box-shadow: 0 0 4px rgba(0,0,0,.6); }
   .eq i:nth-child(2) { animation-delay: -.3s; } .eq i:nth-child(3) { animation-delay: -.6s; }
   @keyframes eq { 0%, 100% { height: 4px; } 50% { height: 12px; } }
-  .top { position: absolute; top: 4px; right: 6px; display: flex; gap: 0; z-index: 2; opacity: 0; transition: opacity .2s; }
+  .top { position: absolute !important; top: 6px; right: 8px; display: flex; z-index: 3; opacity: 0; transition: opacity .2s; }
   .card:hover .top { opacity: 1; }
-  .top button { width: 24px; height: 24px; font-size: 13px; opacity: .8; }
-  svg { width: 20px; height: 20px; fill: currentColor; }
+  .top button { width: 22px; height: 22px; font-size: 12px; opacity: .75; }
 </style></head>
 <body>
 <div class="card">
   <div class="bg" id="bg"></div>
   <div class="cover" id="cover"><span class="eq"><i></i><i></i><i></i></span></div>
-  <div class="txt"><b id="t">Écho</b><small id="a">Rien en lecture</small></div>
-  <div class="ctl">
-    <button id="prev" title="Précédent"><svg viewBox="0 0 24 24"><path d="M19 6.2v11.6a.8.8 0 0 1-1.25.66L9.5 12.7a.8.8 0 0 1 0-1.4l8.25-5.76A.8.8 0 0 1 19 6.2z"/><rect x="5.4" y="5.5" width="2.6" height="13" rx="1"/></svg></button>
-    <button id="toggle" class="play" title="Lecture / pause"><svg viewBox="0 0 24 24" id="pi"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg></button>
-    <button id="next" title="Suivant"><svg viewBox="0 0 24 24"><path d="M5 6.2v11.6a.8.8 0 0 0 1.25.66L14.5 12.7a.8.8 0 0 0 0-1.4L6.25 5.54A.8.8 0 0 0 5 6.2z"/><rect x="16" y="5.5" width="2.6" height="13" rx="1"/></svg></button>
+  <div class="main">
+    <div class="txt"><b id="t">Écho</b><small id="a">Rien en lecture</small></div>
+    <div class="row">
+      <button id="prev" title="Précédent"><svg viewBox="0 0 24 24"><path d="M19 6.2v11.6a.8.8 0 0 1-1.25.66L9.5 12.7a.8.8 0 0 1 0-1.4l8.25-5.76A.8.8 0 0 1 19 6.2z"/><rect x="5.4" y="5.5" width="2.6" height="13" rx="1"/></svg></button>
+      <button id="toggle" class="play" title="Lecture / pause"><svg viewBox="0 0 24 24" id="pi"></svg></button>
+      <button id="next" title="Suivant"><svg viewBox="0 0 24 24"><path d="M5 6.2v11.6a.8.8 0 0 0 1.25.66L14.5 12.7a.8.8 0 0 0 0-1.4L6.25 5.54A.8.8 0 0 0 5 6.2z"/><rect x="16" y="5.5" width="2.6" height="13" rx="1"/></svg></button>
+      <div class="vol" id="volbox">
+        <button id="mute" title="Couper / remettre le son"><svg viewBox="0 0 24 24" id="vi"></svg></button>
+        <input type="range" id="vol" min="0" max="100" step="1" value="100" aria-label="Volume" />
+      </div>
+    </div>
   </div>
   <div class="bar"><i id="pr"></i></div>
   <div class="top"><button id="open" title="Ouvrir Écho">⤢</button><button id="close" title="Fermer le mini-lecteur">✕</button></div>
@@ -46,20 +61,41 @@
 <script>
   const PLAY = '<path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/>';
   const PAUSE = '<rect x="6.5" y="5" width="4" height="14" rx="1.2"/><rect x="13.5" y="5" width="4" height="14" rx="1.2"/>';
-  for (const id of ['prev', 'toggle', 'next', 'open', 'close']) document.getElementById(id).onclick = () => window.mini.cmd(id);
+  const SPK = '<path d="M4 9.5h3.2L11.5 6v12l-4.3-3.5H4z"/>';
+  const VI = { off: SPK + '<path d="M15 9.5l5 5M20 9.5l-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/>',
+    low: SPK + '<path d="M14.5 9.3a3.8 3.8 0 0 1 0 5.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/>',
+    high: SPK + '<path d="M14.5 9.3a3.8 3.8 0 0 1 0 5.4M17.2 6.8a7.4 7.4 0 0 1 0 10.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/>' };
+  const $ = (id) => document.getElementById(id);
+  $('pi').innerHTML = PLAY;
+  for (const id of ['prev', 'toggle', 'next', 'open', 'close', 'mute']) $(id).onclick = () => window.mini.cmd(id);
+  // volume
+  const vol = $('vol'); let dragging = false, sendT = 0;
+  const showVol = (v, muted) => { const s = muted ? 0 : v; if (!dragging) vol.value = s; vol.style.setProperty('--p', s + '%'); $('vi').innerHTML = s === 0 ? VI.off : s < 50 ? VI.low : VI.high; $('volbox').classList.toggle('off', s === 0); vol.title = 'Volume ' + s + ' %'; };
+  vol.addEventListener('pointerdown', () => { dragging = true; });
+  addEventListener('pointerup', () => { dragging = false; });
+  vol.addEventListener('input', () => { showVol(+vol.value, false); clearTimeout(sendT); sendT = setTimeout(() => window.mini.cmd('vol:' + vol.value), 30); });
+  window.mini.onVol((v) => showVol(v.v, v.muted)); showVol(100, false);
+  // progression
   let lastId = ''; let pos = { t: 0, d: 0, at: Date.now() }, playing = false;
-  const draw = () => { const t = pos.t + (playing ? (Date.now() - pos.at) / 1000 : 0); document.getElementById('pr').style.width = (pos.d ? Math.min(100, (t / pos.d) * 100) : 0) + '%'; };
+  const draw = () => { const t = pos.t + (playing ? (Date.now() - pos.at) / 1000 : 0); $('pr').style.width = (pos.d ? Math.min(100, (t / pos.d) * 100) : 0) + '%'; };
   window.mini.onProgress((p) => { pos = { t: p.t, d: p.d, at: Date.now() }; draw(); }); setInterval(draw, 1000);
   window.mini.onState((s) => {
-    document.getElementById('t').textContent = s.title || 'Écho';
-    document.getElementById('a').textContent = s.artist || (s.title ? '' : 'Rien en lecture');
-    document.getElementById('pi').innerHTML = s.playing ? PAUSE : PLAY; playing = !!s.playing; document.querySelector('.card').classList.toggle('playing', playing);
+    $('t').textContent = s.title || 'Écho'; $('t').title = s.title || '';
+    $('a').textContent = s.artist || (s.title ? '' : 'Rien en lecture');
+    $('pi').innerHTML = s.playing ? PAUSE : PLAY; playing = !!s.playing; document.querySelector('.card').classList.toggle('playing', playing);
     if (s.id && s.id !== lastId) {
       lastId = s.id;
-      const u = `url("https://i.ytimg.com/vi/${s.id}/hqdefault.jpg")`;
-      document.getElementById('cover').style.backgroundImage = u; document.getElementById('bg').style.backgroundImage = u;
+      // grande image nette (recadrée en carré), avec repli sur la taille standard
+      const hi = `https://i.ytimg.com/vi/${s.id}/maxresdefault.jpg`, lo = `https://i.ytimg.com/vi/${s.id}/hqdefault.jpg`;
+      const img = new Image(); const id = s.id;
+      img.onload = () => { if (id !== lastId) return; const u = `url("${img.naturalWidth > 200 ? hi : lo}")`; $('cover').style.backgroundImage = u; $('bg').style.backgroundImage = u; };
+      img.onerror = () => { if (id !== lastId) return; const u = `url("${lo}")`; $('cover').style.backgroundImage = u; $('bg').style.backgroundImage = u; };
+      img.src = hi;
     }
   });
-  document.addEventListener('keydown', (e) => { if (e.code === 'Space') { e.preventDefault(); window.mini.cmd('toggle'); } });
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') { e.preventDefault(); window.mini.cmd('toggle'); }
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); const v = Math.max(0, Math.min(100, +vol.value + (e.key === 'ArrowUp' ? 5 : -5))); vol.value = v; vol.dispatchEvent(new Event('input')); }
+  });
 </script>
 </body></html>

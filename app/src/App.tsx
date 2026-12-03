@@ -12,7 +12,7 @@ import { getState, go, moodOf, setState, trackById, useStore, type Playlist } fr
 import { MOODS, tasteFrom } from './lib/moods';
 import { thumbColor } from './lib/color';
 import { pretty } from './lib/clean';
-import { next, prev, seek, toggle, toggleFavorite } from './lib/player';
+import { next, prev, seek, setVolume, toggle, toggleFavorite, toggleMute } from './lib/player';
 import { getTime } from './lib/store';
 import { useWakeLock } from './lib/wake';
 import { ArtistView, CarView, Settings, Stats } from './views2';
@@ -211,6 +211,10 @@ export default function App() {
     return () => { document.removeEventListener('visibilitychange', vis); removeEventListener('online', net); removeEventListener('offline', net); clearInterval(pr); };
   }, []);
   const notify = useStore((s) => s.notify);
+  // app PC : le mini-lecteur affiche et règle le volume
+  const volume = useStore((s) => s.volume), muted = useStore((s) => s.muted);
+  useEffect(() => { (window as unknown as { echo?: { setVol?: (v: number, m: boolean) => void } }).echo?.setVol?.(volume, muted); }, [volume, muted]);
+  useEffect(() => { (window as unknown as { echo?: { onVolume?: (f: (v: number | string) => void) => void } }).echo?.onVolume?.((v) => (v === 'mute' ? toggleMute() : setVolume(+v))); }, []);
   useEffect(() => { (window as unknown as { echo?: { setPref?: (k: string, v: unknown) => void } }).echo?.setPref?.('notify', notify); }, [notify]);
   useEffect(() => { // app PC : mise à jour téléchargée
     const f = (e: Event) => toast(`Mise à jour ${(e as CustomEvent).detail} prête : elle s’installera quand tu quitteras Écho.`);

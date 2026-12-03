@@ -44,6 +44,8 @@ contextBridge.exposeInMainWorld('echo', {
   setPref: (k, v) => ipcRenderer.send('echo-pref', String(k), v),
   mini: () => ipcRenderer.send('echo-mini'),
   mem: () => ipcRenderer.invoke('echo-mem'),
+  onVolume: (cb) => ipcRenderer.on('echo-volume', (_e, v) => cb(v)),
+  setVol: (v, muted) => ipcRenderer.send('echo-vol', +v || 0, !!muted),
   onBg: (cb) => ipcRenderer.on('echo-bg', (_e, on) => cb(!!on)),
   setProgress: (t, d) => ipcRenderer.send('echo-progress', +t || 0, +d || 0),
   restart: () => ipcRenderer.send('echo-restart'),
