@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Icon, type IconName } from './Icons';
 import { FavButton, ThemeToggle, Thumb, Wordmark, moodVars } from './ui';
-import { closePlayer, getState, go, playlistMood, setState, trackById, useStore, useTime, type Playlist } from '../lib/store';
+import { closePlayer, go, playlistMood, setState, trackById, useStore, useTime, type Playlist } from '../lib/store';
 import { fmtTime, pretty } from '../lib/clean';
 import { cycleRepeat, next, playList, prev, seek, setVolume, toggle, toggleMute, toggleShuffle } from '../lib/player';
 import { coverOf, playPlaylist } from '../views';
@@ -87,13 +87,7 @@ function Times() {
 function Volume() {
   const v = useStore((s) => s.volume), muted = useStore((s) => s.muted);
   const shown = muted ? 0 : v;
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => { // molette de la souris sur le volume
-    const el = ref.current; if (!el) return;
-    const f = (e: WheelEvent) => { e.preventDefault(); const s = getState(); setVolume((s.muted ? 0 : s.volume) + (e.deltaY < 0 ? 5 : -5)); };
-    el.addEventListener('wheel', f, { passive: false }); return () => el.removeEventListener('wheel', f);
-  }, []);
-  return <div className="pb-vol" ref={ref}>
+  return <div className={'pb-vol' + (shown === 0 ? ' off' : '')}>
     <button className="iconbtn sm" onClick={toggleMute} title={muted ? 'Remettre le son' : 'Couper le son'} aria-label={muted ? 'Remettre le son' : 'Couper le son'}>
       <Icon n={shown === 0 ? 'volOff' : shown < 50 ? 'volLow' : 'vol'} size={20} /></button>
     <div className="progress pb-range"><input type="range" min={0} max={100} step={1} value={shown} aria-label="Volume" title={`Volume ${shown} %`}

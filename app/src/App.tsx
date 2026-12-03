@@ -38,6 +38,8 @@ function useNight() {
 
 // Démarrage : playlists fournies avec l'app (public/playlists.json) + mise à jour si besoin
 async function boot() {
+  // le volume pouvait tomber à zéro sans le vouloir (molette de la souris au-dessus du réglage) : on le remet à fond une fois
+  try { if (!localStorage.getItem('echo:v1:volReset')) { setState({ volume: 100, muted: false }); localStorage.setItem('echo:v1:volReset', '1'); } } catch { /* */ }
   // les erreurs passagères (son changé très vite) ne marquent plus un morceau illisible : on efface l'ancienne liste une fois
   try { if (!localStorage.getItem('echo:v1:blockedReset')) { setState({ blocked: {} }); localStorage.setItem('echo:v1:blockedReset', '1'); } } catch { /* */ }
   try {

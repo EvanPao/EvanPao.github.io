@@ -39,7 +39,7 @@ export async function mountPlayer(el: HTMLElement) {
       },
       onStateChange: (e: any) => {
         const st = e.data;
-        if (st === 1) { setState({ playing: true }); logStart(); retried = ''; }
+        if (st === 1) { setState({ playing: true }); logStart(); retried = ''; applyVolume(); }
         if (st === 2 && wantPlay && Date.now() - wantPlay > 1500) { wantPlay = 0; clearTimeout(watch); } // vraie pause
         if (st === 2 || st === 0 || st === -1 || st === 5) setState({ playing: false });
         if (st === 0) onEnded();

@@ -864,3 +864,4 @@ html.pc .sidebar { background: color-mix(in srgb, var(--bg) 96%, #000 4%); }
 html.pc .track:hover .num .n, html.pc .track:hover .num .eq { display: none; }
 html.pc .track:hover .num .pi { display: inline-grid; place-items: center; }
 .app.slim .sb-foot .toggle { display: none; }
+.pb-vol.off .iconbtn { color: #e5484d; }

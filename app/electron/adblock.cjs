@@ -24,6 +24,9 @@ const SKIPPER = `(() => {
       // plus de pub : son et vitesse normale tout de suite (même si la vidéo a changé entre-temps)
       if (v.__echoMuted) { v.muted = false; v.__echoMuted = false; }
       if (v.__echoFast) { v.playbackRate = 1; v.__echoFast = false; }
+      // ceinture et bretelles : si le lecteur dit « son activé » mais que la vidéo est muette ou accélérée, on répare
+      try { if (v.muted && typeof p.isMuted === 'function' && !p.isMuted()) v.muted = false; } catch (e) {}
+      if (v.playbackRate > 2) v.playbackRate = 1;
     }
     document.querySelectorAll('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, .ytp-ad-overlay-close-button').forEach((b) => b.click());
   };
