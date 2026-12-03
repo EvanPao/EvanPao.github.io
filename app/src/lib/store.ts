@@ -124,3 +124,4 @@ export function go(view: View) {
   setState({ view }); window.scrollTo({ top: 0 });
 }
 export function closePlayer() { go(back.name === 'player' || back.name === 'car' ? { name: 'home' } : back); }
+(window as unknown as { __echoDebug?: unknown }).__echoDebug = { setState, getState };

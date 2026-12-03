@@ -171,7 +171,7 @@ export default function App() {
   useStore((s) => s.moodOverride); // re-rendu quand une ambiance change
   const [tc, setTc] = useState<string | null>(null);
   const log = useStore((s) => s.log);
-  const taste = useMemo(() => tasteFrom(log, moodOf), [log]);
+  const taste = useMemo(() => tasteFrom(log, moodOf), [log.length]); // eslint-disable-line react-hooks/exhaustive-deps
   // sans musique en cours : ton style d'écoute préféré
   const m = id ? moodOf(id) : view.name === 'playlist' ? undefined : taste?.mood || 'pop';
   useEffect(() => { boot(); }, []);

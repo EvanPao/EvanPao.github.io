@@ -41,7 +41,13 @@ const ARTISTS: [Mood, string[]][] = [
 
 function norm(s: string) { return s.toLowerCase().replace(/vevo$/, '').replace(/ - topic$/, ''); }
 
+const moodCache = new Map<string, Mood>();
 export function guessMood(title: string, author: string): Mood {
+  const key = title + '\u0001' + author;
+  const hit = moodCache.get(key); if (hit) return hit;
+  const m = guessMoodRaw(title, author); moodCache.set(key, m); return m;
+}
+function guessMoodRaw(title: string, author: string): Mood {
   const t = norm(title || ''), a = norm(author || '');
   for (const [mood, keys] of ARTISTS) for (const k of keys) {
     if (k.length <= 3 ? new RegExp(`(^|[^a-z])${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z]|$)`).test(a + ' | ' + t) : (a.includes(k) || t.includes(k))) return mood;

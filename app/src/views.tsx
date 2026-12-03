@@ -106,7 +106,7 @@ export function Home() {
   const ordered = useMemo(() => [...mine, ...playlists].map((p, i) => ({ p, i })).sort((a, b) => (plays[b.p.id] || 0) - (plays[a.p.id] || 0) || a.i - b.i).map((x) => x.p), [mine, playlists, plays]);
   const curId = useStore((s) => s.queue[s.index]);
   const log = useStore((s) => s.log);
-  const taste = useMemo(() => tasteFrom(log, moodOf), [log]);
+  const taste = useMemo(() => tasteFrom(log, moodOf), [log.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const mood = curId ? moodOf(curId) : taste?.mood || dominantMood(history.slice(0, 10).map((h) => moodOf(h)));
   const pal = useStore((s) => s.palette);
   const [hello, setHello] = useState(() => pickHello(mood));
