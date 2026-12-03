@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src https://i.ytimg.com data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+<title>Écho · mini-lecteur</title>
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font: 13px/1.3 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; color: #f5f2ee; user-select: none; }
+  .card { position: absolute; inset: 6px; border-radius: 18px; overflow: hidden; display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 10px;
+    background: #141218; box-shadow: 0 8px 24px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.08); -webkit-app-region: drag; }
+  .bg { position: absolute; inset: -30%; background-size: cover; background-position: center; filter: blur(30px) saturate(1.6); opacity: .45; z-index: 0; transition: background-image .6s; }
+  .card > *:not(.bg) { position: relative; z-index: 1; }
+  .cover { width: 64px; height: 64px; border-radius: 10px; background: #2a2730 center / auto 134% no-repeat; flex: none; box-shadow: 0 6px 16px rgba(0,0,0,.4); }
+  .txt { flex: 1; min-width: 0; }
+  .txt b { display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .txt small { display: block; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .ctl { display: flex; align-items: center; gap: 2px; -webkit-app-region: no-drag; }
+  button { -webkit-app-region: no-drag; background: none; border: 0; color: inherit; cursor: pointer; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; transition: background .15s, transform .1s; }
+  button:hover { background: rgba(255,255,255,.1); } button:active { transform: scale(.92); }
+  .play { width: 42px; height: 42px; background: #f5f2ee; color: #141218; }
+  .play:hover { background: #fff; }
+  .top { position: absolute; top: 4px; right: 6px; display: flex; gap: 0; z-index: 2; opacity: 0; transition: opacity .2s; }
+  .card:hover .top { opacity: 1; }
+  .top button { width: 24px; height: 24px; font-size: 13px; opacity: .8; }
+  svg { width: 20px; height: 20px; fill: currentColor; }
+</style></head>
+<body>
+<div class="card">
+  <div class="bg" id="bg"></div>
+  <div class="cover" id="cover"></div>
+  <div class="txt"><b id="t">Écho</b><small id="a">Rien en lecture</small></div>
+  <div class="ctl">
+    <button id="prev" title="Précédent"><svg viewBox="0 0 24 24"><path d="M19 6.2v11.6a.8.8 0 0 1-1.25.66L9.5 12.7a.8.8 0 0 1 0-1.4l8.25-5.76A.8.8 0 0 1 19 6.2z"/><rect x="5.4" y="5.5" width="2.6" height="13" rx="1"/></svg></button>
+    <button id="toggle" class="play" title="Lecture / pause"><svg viewBox="0 0 24 24" id="pi"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg></button>
+    <button id="next" title="Suivant"><svg viewBox="0 0 24 24"><path d="M5 6.2v11.6a.8.8 0 0 0 1.25.66L14.5 12.7a.8.8 0 0 0 0-1.4L6.25 5.54A.8.8 0 0 0 5 6.2z"/><rect x="16" y="5.5" width="2.6" height="13" rx="1"/></svg></button>
+  </div>
+  <div class="top"><button id="open" title="Ouvrir Écho">⤢</button><button id="close" title="Fermer le mini-lecteur">✕</button></div>
+</div>
+<script>
+  const PLAY = '<path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/>';
+  const PAUSE = '<rect x="6.5" y="5" width="4" height="14" rx="1.2"/><rect x="13.5" y="5" width="4" height="14" rx="1.2"/>';
+  for (const id of ['prev', 'toggle', 'next', 'open', 'close']) document.getElementById(id).onclick = () => window.mini.cmd(id);
+  let lastId = '';
+  window.mini.onState((s) => {
+    document.getElementById('t').textContent = s.title || 'Écho';
+    document.getElementById('a').textContent = s.artist || (s.title ? '' : 'Rien en lecture');
+    document.getElementById('pi').innerHTML = s.playing ? PAUSE : PLAY;
+    if (s.id && s.id !== lastId) {
+      lastId = s.id;
+      const u = `url("https://i.ytimg.com/vi/${s.id}/hqdefault.jpg")`;
+      document.getElementById('cover').style.backgroundImage = u; document.getElementById('bg').style.backgroundImage = u;
+    }
+  });
+  document.addEventListener('keydown', (e) => { if (e.code === 'Space') { e.preventDefault(); window.mini.cmd('toggle'); } });
+</script>
+</body></html>

@@ -1,7 +1,7 @@
 // Un seul lecteur YouTube pour toute l'app : il se place sur l'emplacement (« slot ») de l'écran affiché.
 import { useEffect, useRef, useState } from 'react';
 import { mountPlayer } from '../lib/player';
-import { useStore } from '../lib/store';
+import { saving, useStore } from '../lib/store';
 import { Thumb } from './ui';
 
 const slots: HTMLElement[] = [];
@@ -32,13 +32,15 @@ export function PlayerHost() {
     let raf = 0; let last = ''; const hidden = noVideo();
     const follow = () => {
       const slot = [...slots].reverse().find((s) => s.isConnected && s.offsetParent !== null);
-      if (!slot && hidden && last !== 'ghost') { // invisible mais actif (apps)
-        last = 'ghost';
+      const ghostKey = 'ghost' + (saving() ? '-s' : '');
+      if (!slot && hidden && last !== ghostKey) { // invisible mais actif (apps)
+        last = ghostKey;
         // YouTube choisit la qualité (et donc le débit audio) selon la taille du lecteur en pixels réels :
         // un lecteur invisible équivalent à du 720p donne un son nettement meilleur qu'un petit carré.
         // iPhone : équivalent 480p (son de bonne qualité, démarrage rapide en 4G/5G, en voiture) ; PC : 720p.
         const dpr = window.devicePixelRatio || 1;
-        const ph = (window as unknown as { echo?: { ios?: boolean } }).echo?.ios ? 480 : 720;
+        // économie de données : équivalent 360p (son correct, beaucoup moins de données)
+        const ph = saving() ? 360 : (window as unknown as { echo?: { ios?: boolean } }).echo?.ios ? 480 : 720;
         const w = Math.max(200, Math.round(ph * 16 / 9 / dpr)), h = Math.max(200, Math.round(ph / dpr));
         Object.assign(el.style, { left: '0px', top: '0px', width: w + 'px', height: h + 'px', visibility: 'visible', opacity: '0', pointerEvents: 'none', zIndex: '-1' });
       }

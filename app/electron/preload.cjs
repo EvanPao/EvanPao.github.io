@@ -1,8 +1,13 @@
 const { contextBridge, ipcRenderer } = require('electron');
+let version = '';
+try { version = ipcRenderer.sendSync('echo-version'); } catch { /* */ }
 contextBridge.exposeInMainWorld('echo', {
-  desktop: true,
+  desktop: true, pc: true, version,
   onMedia: (cb) => ipcRenderer.on('echo-media', (_e, a) => cb(a)),
-  // état de lecture -> icône près de l'horloge + empêche Windows de mettre l'app en veille pendant la musique
   ytFetch: (p, body) => ipcRenderer.invoke('echo-yt', p, body),
-  setState: (playing, title) => ipcRenderer.send('echo-state', { playing: !!playing, title: String(title || '') }),
+  // état de lecture -> icône près de l'horloge, mini-lecteur, notifications, boutons de la barre des tâches
+  setState: (playing, title, artist, id) => ipcRenderer.send('echo-state', { playing: !!playing, title: String(title || ''), artist: String(artist || ''), id: String(id || '') }),
+  setPref: (k, v) => ipcRenderer.send('echo-pref', String(k), v),
+  mini: () => ipcRenderer.send('echo-mini'),
+  restart: () => ipcRenderer.send('echo-restart'),
 });

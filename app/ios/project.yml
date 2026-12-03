@@ -13,11 +13,24 @@ targets:
       properties:
         CFBundleDisplayName: "Echo"
         CFBundleName: "Echo"
-        CFBundleShortVersionString: "1.7"
-        CFBundleVersion: "8"
+        CFBundleShortVersionString: "1.8"
+        CFBundleVersion: "9"
         UILaunchScreen:
           UIColorName: ""
         UIBackgroundModes: [audio]
+        UIApplicationShortcutItems:
+          - UIApplicationShortcutItemType: io.github.evanpao.echo.resume
+            UIApplicationShortcutItemTitle: Reprendre la lecture
+            UIApplicationShortcutItemIconType: UIApplicationShortcutIconTypePlay
+          - UIApplicationShortcutItemType: io.github.evanpao.echo.mix
+            UIApplicationShortcutItemTitle: Mon mix du jour
+            UIApplicationShortcutItemIconType: UIApplicationShortcutIconTypeShuffle
+          - UIApplicationShortcutItemType: io.github.evanpao.echo.favorites
+            UIApplicationShortcutItemTitle: Mes favoris
+            UIApplicationShortcutItemIconType: UIApplicationShortcutIconTypeLove
+          - UIApplicationShortcutItemType: io.github.evanpao.echo.search
+            UIApplicationShortcutItemTitle: Rechercher
+            UIApplicationShortcutItemIconType: UIApplicationShortcutIconTypeSearch
         CFBundleURLTypes:
           - CFBundleURLName: io.github.evanpao.echo
             CFBundleURLSchemes: [echo]

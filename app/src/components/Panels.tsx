@@ -1,3 +1,4 @@
+import { Sortable } from './Sortable';
 import { useEffect, useRef, useState } from 'react';
 import { getTime, setState, trackById, useStore, useTime } from '../lib/store';
 import { fetchLyrics, type Lyrics } from '../lib/lyrics';
@@ -7,7 +8,6 @@ import { TrackRow } from './ui';
 
 export function QueuePanel() {
   const queue = useStore((s) => s.queue), index = useStore((s) => s.index), source = useStore((s) => s.source);
-  const [drag, setDrag] = useState<number | null>(null);
   const [showPast, setShowPast] = useState(false);
   const cur = queue[index];
   if (!queue.length) return <div className="panel-empty soft">La file d’attente est vide. Lance une playlist ou un morceau.</div>;
@@ -17,10 +17,10 @@ export function QueuePanel() {
     <div className="kicker">En cours{source ? ` · ${source.title}` : ''}</div>
     {cur && <TrackRow id={cur} num="▶" current onPlay={() => {}} />}
     <div className="kicker" style={{ marginTop: 14 }}>À suivre · {upcoming.length} morceau{upcoming.length > 1 ? 'x' : ''}</div>
-    {upcoming.map(({ id, i }, k) => <div key={id + i} draggable onDragStart={() => setDrag(i)} onDragOver={(e) => e.preventDefault()}
-      onDrop={() => { if (drag !== null && drag !== i) moveInQueue(drag, i); setDrag(null); }} className="qrow">
-      <TrackRow id={id} num={k + 1} onPlay={() => jumpTo(i)} extra={<button className="iconbtn sm" aria-label="Retirer de la file" title="Retirer de la file" onClick={() => removeFromQueue(i)}><Icon n="close" size={16} /></button>} />
-    </div>)}
+    <Sortable count={upcoming.length} onMove={(a, b) => moveInQueue(upcoming[a].i, upcoming[b].i)} row={(k, handle) => {
+      const { id, i } = upcoming[k];
+      return <TrackRow id={id} num={k + 1} onPlay={() => jumpTo(i)} extra={<><button className="iconbtn sm" aria-label="Retirer de la file" title="Retirer de la file" onClick={() => removeFromQueue(i)}><Icon n="close" size={16} /></button>{handle}</>} />;
+    }} />
     {past.length > 0 && <button className="linkbtn" onClick={() => setShowPast(!showPast)}>{showPast ? 'Masquer' : 'Afficher'} les morceaux déjà écoutés ({past.length})</button>}
     {showPast && past.map(({ id, i }) => <TrackRow key={id + i} id={id} num="·" onPlay={() => jumpTo(i)} />)}
   </div>;

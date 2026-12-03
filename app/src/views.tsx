@@ -12,6 +12,9 @@ import { fold, pretty } from './lib/clean';
 import { addLink, addSearch, moveInMine, createMine, deleteMine, playList, removeFromMine, removeLink, renameMine } from './lib/player';
 import { requestScan } from './scan';
 import { morph } from './lib/feel';
+import { Sortable } from './components/Sortable';
+import { sharePlaylist } from './lib/share';
+import { DailyMix, RecapCard } from './views3';
 import { wakeHint, wakeLockSupported } from './lib/wake';
 
 function greeting() {
@@ -119,15 +122,17 @@ export function Home() {
     <div className="kicker">{dateLabel()}</div>
     <h1 className="hello serif"><span className="hello-1">{greeting()}.</span><span className="hello-2">{accent(hello)}</span></h1>
     {(pal === 'ambiance' || pal === 'pochette') && <MoodBadge mood={mood} live={!!curId} taste={taste} />}
+    <DailyMix />
     <div className="sec-head"><h2>Mes playlists</h2><button className="linkbtn" onClick={() => go({ name: 'playlists' })}>Gérer</button></div>
     {playlists.length ? <div className="pl-row">{ordered.map((p) => <PlaylistCard key={p.id} p={p} sleeve />)}</div>
       : <Empty title="Chargement des playlists…">Première ouverture : Écho lit tes playlists avec le lecteur YouTube.</Empty>}
     <SafariTip />
     <BackupHint />
+    <RecapCard />
     <StatsCard />
     <TrendStrip />
     {history.length > 0 && <>
-      <div className="sec-head"><h2>Récemment écoutés</h2></div>
+      <div className="sec-head"><h2>Récemment écoutés</h2><button className="linkbtn" onClick={() => go({ name: 'history' })}>Historique</button></div>
       <div className="grid2">{history.slice(0, 8).map((id) => <TrackRow key={id} id={id} onPlay={() => playList(getState().history.slice(0, 40), id, { kind: 'track', title: 'Récemment écoutés' })} />)}</div>
     </>}
   </div>;
@@ -170,7 +175,6 @@ export function PlaylistView({ id }: { id: string }) {
   const p = useStore((s) => s.mine.find((x) => x.id === id) || s.playlists.find((x) => x.id === id) || s.discover.find((x) => x.id === id));
   const isMine = id.startsWith('my-');
   const [edit, setEdit] = useState(false);
-  const [order, setOrder] = useState(false);
   const isChart = useStore((s) => s.discover.some((x) => x.id === id));
   const curId = useStore((s) => s.queue[s.index]);
   const srcId = useStore((s) => s.source?.id);
@@ -199,23 +203,25 @@ export function PlaylistView({ id }: { id: string }) {
           <button className="btn play-main" onClick={() => playList(ids, undefined, src, false)}><Icon n="play" size={18} />Lire</button>
           <button className="btn ghost del-btn" onClick={() => playList(ids, undefined, src, true)} aria-label="Lecture aléatoire" title="Aléatoire"><Icon n="shuffle" size={18} /></button>
           {isMine ? <>
-            {p.tracks.length > 1 && <button className={'btn ghost del-btn' + (order ? ' on' : '')} onClick={() => setOrder(!order)} aria-label={order ? 'Terminer' : 'Changer l’ordre'} title="Changer l’ordre"><Icon n="grip" size={18} /></button>}
             <button className="btn ghost del-btn" onClick={() => setEdit(true)} aria-label="Renommer la playlist" title="Renommer"><Icon n="pencil" size={18} /></button>
+            <button className="btn ghost del-btn" onClick={() => sharePlaylist(p, false)} aria-label="Partager" title="Partager"><Icon n="share" size={18} /></button>
             <DeleteMine p={p} />
           </> : <>
             <AddAllMenu ids={ids} icon label="Copier dans mes playlists" />
+            <button className="btn ghost del-btn" onClick={() => sharePlaylist(p, !isChart)} aria-label="Partager" title="Partager"><Icon n="share" size={18} /></button>
             <a className="btn ghost del-btn" href={`https://www.youtube.com/playlist?list=${p.id}`} target="_blank" rel="noreferrer" aria-label="Ouvrir sur YouTube" title="Ouvrir sur YouTube"><Icon n="ext" size={18} /></a>
           </>}
         </div>
-        {order && <p className="soft small" style={{ margin: '10px 0 0' }}>Utilise ↑ ↓ à droite des sons, puis retouche <Icon n="grip" size={13} /> pour terminer.</p>}
       </div>
     </div>
     <div className="filter"><Icon n="search" size={18} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Filtrer dans « ${p.title} »`} aria-label="Filtrer" /></div>
-    <div className="list">{shown.map((t) => <TrackRow key={t.id} id={t.id} num={p.tracks.indexOf(t) + 1} current={t.id === curId && srcId === p.id} onPlay={() => playList(ids, t.id, src)}
-      extra={isMine ? (order ? <span className="row" style={{ gap: 2, flexWrap: 'nowrap' }}>
-        <button className="iconbtn sm" disabled={p.tracks.indexOf(t) === 0} onClick={() => moveInMine(p.id, p.tracks.indexOf(t), p.tracks.indexOf(t) - 1)} aria-label="Monter">↑</button>
-        <button className="iconbtn sm" disabled={p.tracks.indexOf(t) === p.tracks.length - 1} onClick={() => moveInMine(p.id, p.tracks.indexOf(t), p.tracks.indexOf(t) + 1)} aria-label="Descendre">↓</button>
-      </span> : <button className="iconbtn sm" onClick={() => removeFromMine(p.id, t.id)} aria-label="Retirer de la playlist" title="Retirer de la playlist">✕</button>) : undefined} />)}</div>
+    {isMine && !q.trim() ? <div className="list"><Sortable count={p.tracks.length} onMove={(a, b) => moveInMine(p.id, a, b)} row={(i, handle) => {
+      const t = p.tracks[i];
+      return <TrackRow key={t.id} id={t.id} num={i + 1} current={t.id === curId && srcId === p.id} onPlay={() => playList(ids, t.id, src)}
+        extra={<><button className="iconbtn sm" onClick={() => removeFromMine(p.id, t.id)} aria-label="Retirer de la playlist" title="Retirer de la playlist">✕</button>{handle}</>} />;
+    }} /></div>
+    : <div className="list">{shown.map((t) => <TrackRow key={t.id} id={t.id} num={p.tracks.indexOf(t) + 1} current={t.id === curId && srcId === p.id} onPlay={() => playList(ids, t.id, src)}
+      extra={isMine ? <button className="iconbtn sm" onClick={() => removeFromMine(p.id, t.id)} aria-label="Retirer de la playlist" title="Retirer de la playlist">✕</button> : undefined} />)}</div>}
     {shown.length === 0 && <Empty title="Aucun résultat">Essaie un autre mot.</Empty>}
   </div>;
 }

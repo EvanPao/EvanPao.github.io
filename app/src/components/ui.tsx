@@ -1,7 +1,8 @@
 import { haptic } from '../lib/feel';
+import { shareTrack } from '../lib/share';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Icon } from './Icons';
-import { getState, go, isBlocked, moodOf, setState, toast, trackById, useStore, useTime, type Track } from '../lib/store';
+import { getState, go, isBlocked, moodOf, saving, setState, toast, trackById, useStore, useTime, type Track } from '../lib/store';
 import { MOODS, MOOD_KEYS, MOOD_SOUL, type Mood } from '../lib/moods';
 import { colorsFor } from '../lib/themes';
 import { fmtTime, pretty, thumb } from '../lib/clean';
@@ -22,7 +23,8 @@ export function Vinyl({ size, spin = true, style }: { size: number; spin?: boole
 // repli automatique si YouTube n'a pas la grande version (il renvoie alors une vignette grise de 120 px).
 type Q = 'maxresdefault' | 'sddefault' | 'hqdefault' | 'mqdefault';
 export function Thumb({ id, w, radius }: { id: string; w?: number | string; q?: string; radius?: number }) {
-  const big = typeof w !== 'number' || w >= 100;
+  const save = useStore((s) => saving(s));
+  const big = !save && (typeof w !== 'number' || w >= 100);
   const chain: Q[] = big ? ['maxresdefault', 'sddefault', 'hqdefault'] : ['hqdefault', 'mqdefault'];
   const [k, setK] = useState(0);
   const [ok, setOk] = useState(false);
@@ -120,6 +122,7 @@ function Menu({ t, onClose }: { t: Track; onClose: () => void }) {
       <button role="menuitem" onClick={() => { addToQueue(t.id); onClose(); }}><Icon n="queue" size={18} />Ajouter à la file</button>
       <button role="menuitem" onClick={() => { toggleFavorite(t.id); onClose(); }}><Icon n="heartO" size={18} />{getState().favorites.includes(t.id) ? 'Retirer des favoris' : 'Ajouter aux favoris'}</button>
       <button role="menuitem" onClick={() => { radioFrom(t.id); onClose(); }}><Icon n="spark" size={18} />Radio à partir de ce son</button>
+      <button role="menuitem" onClick={() => { shareTrack(t.id); onClose(); }}><Icon n="share" size={18} />Partager</button>
       {pretty(t).artist && <button role="menuitem" onClick={() => { go({ name: 'artist', artist: pretty(t).artist.split(/,|&/)[0].trim() }); onClose(); }}><Icon n="mic" size={18} />Voir l’artiste</button>}
       <button role="menuitem" onClick={() => setLists(true)}><Icon n="plus" size={18} />Ajouter à une playlist…</button>
       <button role="menuitem" onClick={() => setMoods(true)}><span className="mdot" style={moodVars(moodOf(t.id))} />Changer l’ambiance</button>

@@ -8,6 +8,8 @@ enum Scripts {
         desktop: true, ios: true,
         onMedia: function (cb) { window.__echoMediaCb = cb; },
         icons: true,
+        shareText: function (t) { try { webkit.messageHandlers.echo.postMessage({ type: 'shareText', text: String(t) }); } catch (e) {} },
+        shareImage: function (n, d) { try { webkit.messageHandlers.echo.postMessage({ type: 'shareImage', name: String(n), data: String(d) }); } catch (e) {} },
         haptic: function (k) { try { webkit.messageHandlers.echo.postMessage({ type: 'haptic', kind: String(k || 'light') }); } catch (e) {} },
         setIcon: function (n) { try { webkit.messageHandlers.echo.postMessage({ type: 'icon', name: String(n || '') }); } catch (e) {} },
         saveFile: function (n, t) { try { webkit.messageHandlers.echo.postMessage({ type: 'save', name: String(n), text: String(t) }); } catch (e) {} },

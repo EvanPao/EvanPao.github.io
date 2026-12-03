@@ -1,7 +1,7 @@
 {
   "name": "echo",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -16,6 +16,8 @@
     "dist:linux": "npm run build && electron-builder --linux AppImage --x64"
   },
   "devDependencies": {
+    "@fontsource-variable/geist": "^5.3.0",
+    "@fontsource/instrument-serif": "^5.3.0",
     "@types/node": "^26.6.6",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.0",
@@ -24,13 +26,11 @@
     "electron": "^45.6.0",
     "electron-builder": "^26.18.0",
     "oxlint": "^1.94.0",
-    "typescript": "~7.0.2",
-    "vite": "^8.4.0",
-    "@fontsource-variable/geist": "^5.3.0",
-    "@fontsource/instrument-serif": "^5.3.0",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0"
   },
   "description": "Écho — lecteur de musique perso pour tes playlists YouTube",
   "author": "Écho",
@@ -54,7 +54,7 @@
       "signAndEditExecutable": false
     },
     "portable": {
-      "artifactName": "Echo-${version}-Windows-portable.exe"
+      "artifactName": "Echo-Windows-portable.exe"
     },
     "mac": {
       "icon": "build/icon.png",
@@ -66,5 +66,7 @@
       "category": "Audio"
     }
   },
-  "dependencies": {}
+  "dependencies": {
+    "jsqr": "^1.4.0"
+  }
 }

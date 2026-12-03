@@ -9,7 +9,7 @@ export type ThemePref = 'auto' | 'day' | 'night';
 export type View =
   | { name: 'home' } | { name: 'playlists' } | { name: 'playlist'; id: string } | { name: 'favorites' }
   | { name: 'search'; q: string } | { name: 'player'; tab?: 'queue' | 'lyrics' } | { name: 'phone' } | { name: 'discover' }
-  | { name: 'settings' } | { name: 'stats' } | { name: 'artist'; artist: string } | { name: 'car' };
+  | { name: 'settings' } | { name: 'stats' } | { name: 'artist'; artist: string } | { name: 'car' } | { name: 'history' } | { name: 'recap'; month?: string };
 export type LogEntry = { i: string; t: number; s: number }; // morceau, début d'écoute, secondes écoutées
 
 export type State = {
@@ -23,6 +23,9 @@ export type State = {
   radio: boolean;                  // fin de file : continuer avec des sons similaires
   carAuto: boolean;                // mode voiture automatique en CarPlay
   backupAt: number;                // date de la dernière sauvegarde
+  dataSaver: boolean;              // économie de données en 4G/5G
+  notify: boolean;                 // PC : notification à chaque nouveau son
+  cellular: boolean;               // iPhone : connexion mobile en cours (non gardé)
   palette: string;                 // thème de couleurs (voir themes.ts)                // playlists créées dans Écho
   web: Record<string, Track>;      // résultats de la recherche YouTube (non gardés)
   extra: Record<string, Track>;    // morceaux écoutés/aimés venant de Découvrir (gardés s'ils sortent du classement)              // garder l'écran allumé pendant la lecture
@@ -43,7 +46,7 @@ export type State = {
 };
 
 const LS = 'echo:v1:';
-const persisted: (keyof State)[] = ['links', 'favorites', 'moodOverride', 'blocked', 'history', 'pasted', 'theme', 'keepAwake', 'extra', 'mine', 'plays', 'searches', 'log', 'radio', 'carAuto', 'backupAt', 'palette', 'shuffle', 'repeat', 'queue', 'index', 'base', 'source'];
+const persisted: (keyof State)[] = ['links', 'favorites', 'moodOverride', 'blocked', 'history', 'pasted', 'theme', 'keepAwake', 'extra', 'mine', 'plays', 'searches', 'log', 'radio', 'carAuto', 'backupAt', 'palette', 'dataSaver', 'notify', 'shuffle', 'repeat', 'queue', 'index', 'base', 'source'];
 
 function load<T>(k: string, d: T): T {
   try { const v = localStorage.getItem(LS + k); return v ? (JSON.parse(v) as T) : d; } catch { return d; }
@@ -51,7 +54,7 @@ function load<T>(k: string, d: T): T {
 
 let state: State = {
   playlists: load('playlists', []),
-  discover: load('discover', []), keepAwake: load('keepAwake', false), extra: load('extra', {}), mine: load('mine', []), searches: load('searches', []), log: load('log', []), radio: load('radio', true), carAuto: load('carAuto', true), backupAt: load('backupAt', 0), palette: load('palette', 'ambiance'), plays: load('plays', (() => { const src = load<State['source']>('source', null); return src?.kind === 'playlist' && src.id ? { [src.id]: 1 } : {}; })()), web: {},
+  discover: load('discover', []), keepAwake: load('keepAwake', false), extra: load('extra', {}), mine: load('mine', []), searches: load('searches', []), log: load('log', []), radio: load('radio', true), carAuto: load('carAuto', true), backupAt: load('backupAt', 0), palette: load('palette', 'ambiance'), dataSaver: load('dataSaver', false), notify: load('notify', true), cellular: false, plays: load('plays', (() => { const src = load<State['source']>('source', null); return src?.kind === 'playlist' && src.id ? { [src.id]: 1 } : {}; })()), web: {},
   links: load('links', []),
   queue: load('queue', []), index: load('index', 0), base: load('base', []),
   source: load('source', null),
@@ -125,3 +128,6 @@ export function go(view: View) {
 }
 export function closePlayer() { go(back.name === 'player' || back.name === 'car' ? { name: 'home' } : back); }
 (window as unknown as { __echoDebug?: unknown }).__echoDebug = { setState, getState };
+
+// Économie de données active : option choisie, et (sur iPhone) seulement en 4G/5G
+export const saving = (s: State = state) => s.dataSaver && (!(window as unknown as { echo?: { ios?: boolean } }).echo?.ios || s.cellular);

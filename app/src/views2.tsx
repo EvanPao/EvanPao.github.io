@@ -9,6 +9,8 @@ import { backupNow, importFile, syncChunks } from './lib/data';
 import { canSearchYouTube, latestFrom, searchYouTube, type Fresh } from './lib/yt';
 import { THEMES, THEME_KEYS, type ThemeKey } from './lib/themes';
 import { MOODS } from './lib/moods';
+import { ScanQR, PasteCode } from './components/ScanQR';
+import { shareText } from './lib/share';
 
 const isIOSApp = () => !!(window as unknown as { echo?: { ios?: boolean } }).echo?.ios;
 const day = (t: number) => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -18,6 +20,8 @@ export function Settings() {
   const backupAt = useStore((s) => s.backupAt); const radio = useStore((s) => s.radio); const carAuto = useStore((s) => s.carAuto);
   const file = useRef<HTMLInputElement>(null);
   const [qr, setQr] = useState<string[] | null>(null);
+  const [scan, setScan] = useState(false);
+  const dataSaver = useStore((s) => s.dataSaver); const notify = useStore((s) => s.notify);
   const [k, setK] = useState(0);
   useEffect(() => {
     if (!qr) return;
@@ -44,22 +48,55 @@ export function Settings() {
 
     <section className="card glass set">
       <h2>Synchroniser</h2>
-      <p className="soft"><b>PC → iPhone :</b> affiche le code sur le PC, vise-le avec l’appareil photo de l’iPhone, touche « Ouvrir dans Echo ».</p>
-      {!qr ? <button className="btn ghost" onClick={() => { setQr([]); setK(0); }}><Icon n="phone" size={18} />Afficher le code</button>
+      <p className="soft">Favoris et playlists créées passent d’un appareil à l’autre avec un code, sans compte.</p>
+      {!qr ? <div className="row">
+          <button className="btn ghost" onClick={() => { setQr([]); setK(0); }}><Icon n="phone" size={18} />Afficher mon code</button>
+          {isPCApp() && <button className="btn ghost" onClick={() => setScan(true)}><Icon n="search" size={18} />Scanner avec la webcam</button>}
+          {isIOSApp() && <button className="btn ghost" onClick={() => shareText(syncChunks().join('\n'))}><Icon n="share" size={18} />Envoyer mon code</button>}
+        </div>
         : qr.length === 0 ? <p className="soft">Création du code…</p>
         : <div className="qr-box">
           <div className="qrimg sync-qr" dangerouslySetInnerHTML={{ __html: qr[k] }} />
           {qr.length > 1 && <div className="row center"><button className="btn ghost sm" disabled={k === 0} onClick={() => setK(k - 1)}>Précédent</button><b>Code {k + 1} sur {qr.length}</b><button className="btn ghost sm" disabled={k === qr.length - 1} onClick={() => setK(k + 1)}>Suivant</button></div>}
-          {qr.length > 1 && <p className="soft small">Scanne les codes un par un.</p>}
+          <p className="soft small">{isIOSApp() ? 'Sur le PC : Réglages → « Scanner avec la webcam », puis montre ce code.' : 'Sur l’iPhone : vise ce code avec l’appareil photo, puis touche « Ouvrir dans Echo ».'}{qr.length > 1 ? ' Un code à la fois.' : ''}</p>
+          <button className="btn ghost sm" onClick={() => setQr(null)}>Fermer le code</button>
         </div>}
-      <p className="soft" style={{ marginTop: 14 }}><b>iPhone → PC :</b> « Sauvegarder » sur l’iPhone, envoie le fichier au PC, « Restaurer » sur le PC.</p>
+      <details className="more-sync"><summary className="soft small">Autres façons</summary>
+        <p className="soft small">{isIOSApp() ? '« Envoyer mon code » le partage par message ou mail : sur le PC, clique sur le lien reçu (ou colle-le ci-dessous).' : 'Sur l’iPhone, « Envoyer mon code » te l’envoie par message ou mail : clique dessus ici, ou colle-le ci-dessous.'}</p>
+        <PasteCode />
+      </details>
+      {scan && <ScanQR onClose={() => setScan(false)} />}
     </section>
 
     <section className="card glass set">
       <h2>Lecture</h2>
       <label className="switch-row"><input type="checkbox" checked={radio} onChange={(e) => setState({ radio: e.target.checked })} />
         <span><b>Lecture continue</b><small className="soft">À la fin de la file, des sons similaires s’enchaînent.</small></span></label>
+      <label className="switch-row"><input type="checkbox" checked={dataSaver} onChange={(e) => setState({ dataSaver: e.target.checked })} />
+        <span><b>Économie de données</b><small className="soft">{isIOSApp() ? 'En 4G/5G : qualité plus légère et pochettes plus petites. En Wi-Fi, rien ne change.' : 'Qualité plus légère et pochettes plus petites.'}</small></span></label>
     </section>
+
+    {isPCApp() && <section className="card glass set">
+      <h2>Sur le PC</h2>
+      <label className="switch-row"><input type="checkbox" checked={notify} onChange={(e) => setState({ notify: e.target.checked })} />
+        <span><b>Notification à chaque son</b><small className="soft">Une petite bulle avec le titre et la pochette, quand Écho n’est pas au premier plan.</small></span></label>
+      <button className="btn ghost" onClick={() => pc()?.mini?.()}><Icon n="mini" size={18} />Ouvrir le mini-lecteur</button>
+      <p className="soft small" style={{ marginTop: 12 }}>App PC version {pc()?.version || '?'} · elle se met à jour toute seule.</p>
+    </section>}
+
+    {!isIOSApp() && <section className="card glass set">
+      <h2>Raccourcis clavier</h2>
+      <div className="kbd-list">
+        <kbd>Espace</kbd><span>Lecture / pause</span>
+        <kbd>Ctrl + →</kbd><span>Son suivant</span>
+        <kbd>Ctrl + ←</kbd><span>Son précédent</span>
+        <kbd>→ / ←</kbd><span>Avancer / reculer de 5 secondes</span>
+        <kbd>/</kbd><span>Rechercher</span>
+        <kbd>L</kbd><span>Ajouter / retirer des favoris</span>
+        {isPCApp() && <><kbd>Ctrl + M</kbd><span>Mini-lecteur</span>
+        <kbd>Touches multimédia</kbd><span>Lecture, suivant, précédent (même Écho réduit)</span></>}
+      </div>
+    </section>}
 
     <section className="card glass set">
       <h2>Mode voiture</h2>
@@ -74,6 +111,10 @@ export function Settings() {
     </section>
   </div>;
 }
+
+type PC = { pc?: boolean; mini?: () => void; version?: string };
+const pc = () => (window as unknown as { echo?: PC }).echo;
+const isPCApp = () => !!pc()?.pc;
 
 // ---------- Thèmes ----------
 function ThemePicker() {
@@ -143,6 +184,7 @@ export function Stats() {
   return <div className="view">
     <div className="kicker">Écho</div>
     <h1 className="title serif">Mes stats</h1>
+    <div className="row" style={{ gap: 8, marginBottom: 14 }}><button className="btn ghost" onClick={() => go({ name: 'recap' })}>✦ Bilan du mois</button><button className="btn ghost" onClick={() => go({ name: 'history' })}><Icon n="clock" size={17} />Historique</button></div>
     <div className="seg">{PERIODS.map((p) => <button key={p.k} className={period === p.k ? 'on' : ''} onClick={() => setPeriod(p.k)}>{p.l}</button>)}</div>
     {st.plays === 0 ? <Empty title="Pas encore de stats">Écoute quelques sons : tes stats apparaîtront ici.</Empty> : <>
       <div className="stat-tiles">

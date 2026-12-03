@@ -1,16 +1,33 @@
 // Version PC d'Écho : ouvre la version en ligne (toujours à jour). Sans Internet, ouvre la copie intégrée (serveur local).
-const { app, BrowserWindow, shell, globalShortcut, Menu, nativeImage, Tray, ipcMain, powerSaveBlocker, net } = require('electron');
+const { app, BrowserWindow, shell, globalShortcut, Menu, nativeImage, Tray, ipcMain, powerSaveBlocker, net, Notification, screen } = require('electron');
 const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const { spawn } = require('child_process');
 const { start } = require('../server/server.cjs');
 const { installAdBlock } = require('./adblock.cjs');
 
 let win = null, tray = null, quitting = false, told = false;
-let now = { playing: false, title: '' }, blocker = -1;
+let now = { playing: false, title: '', artist: '', id: '' }, blocker = -1;
+let mini = null, prefs = { notify: true }, update = null, lastNotified = '';
+const REPO = 'EvanPao/EvanPao.github.io';
+const EXE = process.env.PORTABLE_EXECUTABLE_FILE || '';
+const IC = (n) => nativeImage.createFromPath(path.join(__dirname, 'icons', n + '.png'));
+app.setAppUserModelId('app.echo.player');
+// liens echo://sync#… (code de synchronisation envoyé depuis l'iPhone)
+if (process.platform === 'win32') { try { if (EXE) app.setAsDefaultProtocolClient('echo', EXE, []); else app.setAsDefaultProtocolClient('echo'); } catch { /* */ } }
+const syncFrom = (argv) => (argv || []).find((a) => /^echo:\/\/sync/i.test(a));
+let pendingLink = syncFrom(process.argv);
+function deliverLink(url) {
+  if (!url || !win) { pendingLink = url; return; }
+  const h = decodeURI(url).replace(/^echo:\/\/sync\/?#?/i, '');
+  win.webContents.executeJavaScript(`(function (h) { if (window.__echoImport) window.__echoImport(h); else window.__echoPendingImport = h; })(${JSON.stringify(h)})`).catch(() => {});
+}
 const ONLINE = 'https://evanpao.github.io/';
 const ICON = path.join(__dirname, '..', 'dist', 'icons', 'icon-512.png');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
-app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+app.on('second-instance', (_e, argv) => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } const l = syncFrom(argv); if (l) deliverLink(l); });
 
 async function createWindow() {
   const { port } = await start({ dir: path.join(__dirname, '..', 'dist'), port: 4321 });
@@ -31,6 +48,7 @@ async function createWindow() {
   win.webContents.on('did-fail-load', (_e, code, _d, url, isMain) => {
     if (isMain && !fellBack && url.startsWith(ONLINE) && code !== -3) { fellBack = true; win.loadURL(LOCAL); }
   });
+  win.webContents.on('did-finish-load', () => { if (pendingLink) { const l = pendingLink; pendingLink = null; setTimeout(() => deliverLink(l), 1500); } thumbbar(); });
   try { await win.loadURL(ONLINE); } catch { if (!fellBack) { fellBack = true; await win.loadURL(LOCAL); } }
   const send = (a) => win && win.webContents.send('echo-media', a);
   // Fermer la fenêtre ne quitte pas Écho : la musique continue, l'app reste près de l'horloge (zone de notification).
@@ -44,6 +62,8 @@ async function createWindow() {
     { label: 'Précédent', click: () => send('prev') },
     { label: 'Suivant', click: () => send('next') },
     { type: 'separator' },
+    { label: 'Mini-lecteur', click: toggleMini },
+    ...(update?.ready ? [{ label: `Redémarrer pour mettre à jour (v${update.v})`, click: () => applyUpdate(true) }] : []),
     { label: 'Ouvrir Écho', click: show },
     { label: 'Quitter Écho', click: () => { quitting = true; app.quit(); } },
   ]));
@@ -62,17 +82,125 @@ async function createWindow() {
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return r.text();
   });
+  // ---------- mini-lecteur ----------
+  const miniFile = path.join(app.getPath('userData'), 'mini.json');
+  function toggleMini() {
+    if (mini) { mini.close(); return; }
+    let pos = null; try { pos = JSON.parse(fs.readFileSync(miniFile, 'utf8')); } catch { /* */ }
+    const wa = screen.getPrimaryDisplay().workArea;
+    const W = 380, H = 96;
+    const inside = pos && screen.getAllDisplays().some((d) => pos.x >= d.workArea.x && pos.y >= d.workArea.y && pos.x + W <= d.workArea.x + d.workArea.width && pos.y + H <= d.workArea.y + d.workArea.height);
+    mini = new BrowserWindow({ width: W, height: H, x: inside ? pos.x : wa.x + wa.width - W - 16, y: inside ? pos.y : wa.y + wa.height - H - 16,
+      frame: false, transparent: true, resizable: false, maximizable: false, fullscreenable: false, alwaysOnTop: true, skipTaskbar: true, show: false,
+      title: 'Écho', icon: nativeImage.createFromPath(ICON),
+      webPreferences: { preload: path.join(__dirname, 'mini-preload.cjs'), contextIsolation: true, sandbox: true } });
+    mini.setAlwaysOnTop(true, 'floating');
+    mini.loadFile(path.join(__dirname, 'mini.html'));
+    mini.once('ready-to-show', () => { mini.showInactive(); mini.webContents.send('mini-state', now); });
+    mini.on('moved', () => { try { const [x, y] = mini.getPosition(); fs.writeFileSync(miniFile, JSON.stringify({ x, y })); } catch { /* */ } });
+    mini.on('closed', () => { mini = null; });
+  }
+  ipcMain.removeAllListeners('mini-cmd');
+  ipcMain.on('mini-cmd', (_e, a) => {
+    if (a === 'open') { show(); return; }
+    if (a === 'close') { mini?.close(); return; }
+    if (['toggle', 'next', 'prev'].includes(a)) send(a);
+  });
+  ipcMain.removeAllListeners('echo-mini');
+  ipcMain.on('echo-mini', toggleMini);
+  ipcMain.removeAllListeners('echo-pref');
+  ipcMain.on('echo-pref', (_e, k, v) => { if (k === 'notify') prefs.notify = !!v; });
+  ipcMain.removeAllListeners('echo-version');
+  ipcMain.on('echo-version', (e) => { e.returnValue = app.getVersion(); });
+  ipcMain.removeAllListeners('echo-restart');
+  ipcMain.on('echo-restart', () => { if (update?.ready) applyUpdate(true); });
+
+  // ---------- boutons sous l'aperçu de la barre des tâches ----------
+  function thumbbar() {
+    if (process.platform !== 'win32' || !win) return;
+    try {
+      win.setThumbarButtons([
+        { tooltip: 'Précédent', icon: IC('prev'), click: () => send('prev') },
+        { tooltip: now.playing ? 'Pause' : 'Lecture', icon: IC(now.playing ? 'pause' : 'play'), click: () => send('toggle') },
+        { tooltip: 'Suivant', icon: IC('next'), click: () => send('next') },
+      ]);
+    } catch { /* */ }
+  }
+  win.on('show', thumbbar);
+  win.on('session-end', () => { if (update?.ready) applyUpdate(false); });
+
+  // ---------- notification à chaque nouveau son ----------
+  async function notifySong(st) {
+    if (!prefs.notify || !Notification.isSupported() || !st.id || st.id === lastNotified || !st.playing) return;
+    lastNotified = st.id;
+    if (win.isVisible() && win.isFocused() && !win.isMinimized()) return;
+    let icon;
+    try { const r = await net.fetch(`https://i.ytimg.com/vi/${st.id}/mqdefault.jpg`); if (r.ok) icon = nativeImage.createFromBuffer(Buffer.from(await r.arrayBuffer())); } catch { /* */ }
+    if (now.id !== st.id) return;
+    const n = new Notification({ title: st.title || 'Écho', body: st.artist ? `${st.artist} · Écho` : 'Écho', icon, silent: true });
+    n.on('click', show); n.show();
+  }
+
   ipcMain.on('echo-state', (_e, st) => {
-    now = st; menu(); tray.setToolTip(st.title ? `Écho · ${st.title}` : 'Écho');
+    const changed = st.playing !== now.playing;
+    now = { playing: !!st.playing, title: st.title || '', artist: st.artist || '', id: st.id || '' }; menu(); tray.setToolTip(st.title ? `Écho · ${st.title}` : 'Écho');
+    mini?.webContents.send('mini-state', now);
+    if (changed) thumbbar();
+    notifySong(now);
     if (st.playing && blocker < 0) blocker = powerSaveBlocker.start('prevent-app-suspension');
     if (!st.playing && blocker >= 0) { powerSaveBlocker.stop(blocker); blocker = -1; }
   });
   globalShortcut.register('MediaPlayPause', () => send('toggle'));
   globalShortcut.register('MediaNextTrack', () => send('next'));
   globalShortcut.register('MediaPreviousTrack', () => send('prev'));
+
+  // ---------- mise à jour automatique de l'app PC ----------
+  setTimeout(checkUpdate, 20000);
+  setInterval(checkUpdate, 6 * 3600e3);
+  async function checkUpdate() {
+    if (!EXE || process.platform !== 'win32' || update?.ready) return;
+    try {
+      const r = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { 'User-Agent': 'Echo-PC', Accept: 'application/vnd.github+json' } });
+      if (!r.ok) return;
+      const j = await r.json();
+      const v = String(j.tag_name || '').replace(/^pc-v?/, '');
+      if (!newer(v, app.getVersion())) return;
+      const asset = (j.assets || []).find((a) => /portable\.exe$/i.test(a.name)); if (!asset) return;
+      const tmp = EXE + '.new';
+      if (!(fs.existsSync(tmp) && fs.statSync(tmp).size === asset.size)) {
+        const d = await net.fetch(asset.browser_download_url); if (!d.ok) return;
+        const buf = Buffer.from(await d.arrayBuffer()); if (buf.length !== asset.size) return;
+        fs.writeFileSync(tmp, buf);
+      }
+      update = { ready: true, tmp, v }; menu();
+      win.webContents.executeJavaScript(`window.dispatchEvent(new CustomEvent('echo-update', { detail: ${JSON.stringify(v)} }))`).catch(() => {});
+      if (process.platform === 'win32') tray.displayBalloon({ iconType: 'info', title: 'Mise à jour d’Écho prête', content: `La version ${v} s’installera quand tu quitteras Écho (ou clic droit sur l’icône → Redémarrer).` });
+    } catch { /* hors ligne : on réessaiera */ }
+  }
+}
+
+function newer(a, b) {
+  const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) { if ((pa[i] || 0) > (pb[i] || 0)) return true; if ((pa[i] || 0) < (pb[i] || 0)) return false; }
+  return false;
+}
+// Remplace l'exe une fois Écho fermé (un petit script attend la fermeture), puis relance si demandé.
+let applied = false;
+function applyUpdate(relaunch) {
+  if (!update?.ready || applied) { if (relaunch) { quitting = true; app.quit(); } return; }
+  applied = true;
+  const bat = path.join(os.tmpdir(), `echo-update-${Date.now()}.cmd`);
+  const q = (p) => `"${p}"`;
+  fs.writeFileSync(bat, [
+    '@echo off', 'set n=0', ':retry', 'ping 127.0.0.1 -n 2 > nul', 'set /a n+=1',
+    `move /y ${q(update.tmp)} ${q(EXE)} > nul 2>&1`, 'if errorlevel 1 if %n% lss 40 goto retry',
+    relaunch ? `start "" ${q(EXE)}` : '', 'del "%~f0"',
+  ].join('\r\n'));
+  spawn('cmd.exe', ['/c', bat], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  if (relaunch) { quitting = true; app.quit(); }
 }
 
 app.whenReady().then(createWindow);
-app.on('before-quit', () => { quitting = true; });
+app.on('before-quit', () => { quitting = true; if (update?.ready) applyUpdate(false); });
 app.on('window-all-closed', () => { if (quitting) app.quit(); });
 app.on('will-quit', () => globalShortcut.unregisterAll());

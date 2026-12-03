@@ -4,6 +4,7 @@ import UIKit
 import WebKit
 import AVFoundation
 import MediaPlayer
+import Network
 
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -16,7 +17,15 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         window = UIWindow(frame: UIScreen.main.bounds)
         window?.rootViewController = EchoViewController()
         window?.makeKeyAndVisible()
+        if let item = launchOptions?[.shortcutItem] as? UIApplicationShortcutItem { vc?.receiveAction(item.type) ; return false }
         return true
+    }
+
+    private var vc: EchoViewController? { window?.rootViewController as? EchoViewController }
+
+    // Appui long sur l'icône : Reprendre, Mix du jour, Favoris, Rechercher
+    func application(_ application: UIApplication, performActionFor shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {
+        vc?.receiveAction(shortcutItem.type); completionHandler(true)
     }
 
     // echo://sync#… : code de synchronisation scanné avec l'appareil photo
@@ -70,6 +79,7 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
     override func viewDidLoad() {
         super.viewDidLoad()
         setupRemote()
+        watchNetwork()
         let nc = NotificationCenter.default
         nc.addObserver(self, selector: #selector(wentBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
         nc.addObserver(self, selector: #selector(audioInterrupted(_:)), name: AVAudioSession.interruptionNotification, object: nil)
@@ -89,6 +99,13 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
         if type == "icon" {
             let n = body["name"] as? String ?? ""
             if UIApplication.shared.supportsAlternateIcons { UIApplication.shared.setAlternateIconName(n.isEmpty ? nil : n) { _ in } }
+            return
+        }
+        if type == "shareText", let text = body["text"] as? String { present(activity([text])); return }
+        if type == "shareImage", let name = body["name"] as? String, let data = body["data"] as? String,
+           let b64 = data.components(separatedBy: ",").last, let bytes = Data(base64Encoded: b64) {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(name.replacingOccurrences(of: "/", with: "-"))
+            if (try? bytes.write(to: url)) != nil { present(activity([url])) }
             return
         }
         if type == "save", let name = body["name"] as? String, let text = body["text"] as? String { share(name: name, text: text); return }
@@ -199,6 +216,35 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
         page("(function (h) { if (window.__echoImport) window.__echoImport(h); else window.__echoPendingImport = h; })(\(arr)[0])")
     }
 
+    private func activity(_ items: [Any]) -> UIActivityViewController {
+        let vc = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        vc.popoverPresentationController?.sourceView = view
+        vc.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        return vc
+    }
+
+    // Raccourcis de l'icône
+    private var pendingAction: String?
+    func receiveAction(_ type: String) {
+        let a = type.replacingOccurrences(of: "io.github.evanpao.echo.", with: "")
+        if pageReady { page("window.__echoAction ? window.__echoAction('\(a)') : (window.__echoPendingAction = '\(a)')") } else { pendingAction = a }
+    }
+
+    // Connexion mobile (4G/5G) : pour l'économie de données
+    private let net = NWPathMonitor()
+    private var cellular = false
+    private func watchNetwork() {
+        net.pathUpdateHandler = { [weak self] path in
+            let cell = path.isExpensive || path.usesInterfaceType(.cellular)
+            DispatchQueue.main.async { guard let self = self, cell != self.cellular else { return }; self.cellular = cell; self.reportNet() }
+        }
+        net.start(queue: DispatchQueue(label: "echo.net"))
+    }
+    private func reportNet() {
+        guard pageReady else { return }
+        page("window.__echoCellular = \(cellular); window.dispatchEvent(new CustomEvent('echo-net', { detail: \(cellular) }))")
+    }
+
     private func share(name: String, text: String) {
         let safe = name.replacingOccurrences(of: "/", with: "-")
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(safe)
@@ -212,7 +258,8 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard webView.url?.host == site.host else { return }
         pageReady = true
-        reportCar()
+        reportCar(); reportNet()
+        if let a = pendingAction { pendingAction = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.page("window.__echoAction ? window.__echoAction('\(a)') : (window.__echoPendingAction = '\(a)')") } }
         if pendingSync != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in self?.deliverSync() } }
     }
 

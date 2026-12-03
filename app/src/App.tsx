@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { haptic, morph } from './lib/feel';
+import { History, RecapView, playDailyMix } from './views3';
 import { Icon, type IconName } from './components/Icons';
 import { FloatPlayer, PlayerHost, PlayerSlot } from './components/PlayerHost';
 import { Controls, MoodChip, NowInfo, Progress, ThemeToggle, Thumb, Vinyl, Wordmark } from './components/ui';
@@ -9,7 +10,7 @@ import { getState, go, moodOf, setState, trackById, useStore, type Playlist } fr
 import { MOODS, tasteFrom } from './lib/moods';
 import { thumbColor } from './lib/color';
 import { pretty } from './lib/clean';
-import { next, prev, seek, toggle } from './lib/player';
+import { next, prev, seek, toggle, toggleFavorite } from './lib/player';
 import { getTime } from './lib/store';
 import { useWakeLock } from './lib/wake';
 import { ArtistView, CarView, Settings, Stats } from './views2';
@@ -184,6 +185,12 @@ export default function App() {
   }, [wide, view.name]);
   useEffect(() => { if (id) thumbColor(id).then(setTc); }, [id]);
   const playing = useStore((s) => s.playing);
+  const notify = useStore((s) => s.notify);
+  useEffect(() => { (window as unknown as { echo?: { setPref?: (k: string, v: unknown) => void } }).echo?.setPref?.('notify', notify); }, [notify]);
+  useEffect(() => { // app PC : mise à jour téléchargée
+    const f = (e: Event) => toast(`Mise à jour ${(e as CustomEvent).detail} prête : elle s’installera quand tu quitteras Écho.`);
+    addEventListener('echo-update', f); return () => removeEventListener('echo-update', f);
+  }, []);
   useEffect(() => { // app PC : icône près de l'horloge + pas de mise en veille pendant la musique
     const t = id ? trackById(id) : undefined;
     (window as unknown as { echo?: { setState?: (p: boolean, t: string, a?: string, id?: string) => void } }).echo?.setState?.(playing, t ? pretty(t).song : '', t ? pretty(t).artist : '', id || '');
@@ -206,6 +213,9 @@ export default function App() {
       else if (e.key === 'ArrowLeft' && (e.ctrlKey || e.metaKey)) prev();
       else if (e.key === 'ArrowRight') seek(getTime().t + 5);
       else if (e.key === 'ArrowLeft') seek(Math.max(0, getTime().t - 5));
+      else if (e.key === '/') { e.preventDefault(); go({ name: 'search', q: '' }); }
+      else if ((e.key === 'l' || e.key === 'L') && !e.ctrlKey && !e.metaKey) { const cur = getState().queue[getState().index]; if (cur) { const was = getState().favorites.includes(cur); toggleFavorite(cur); toast(was ? 'Retiré des favoris.' : 'Ajouté aux favoris.'); } }
+      else if ((e.key === 'm' || e.key === 'M') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); (window as unknown as { echo?: { mini?: () => void } }).echo?.mini?.(); }
     };
     addEventListener('keydown', k);
     const media = (window as unknown as { echo?: { onMedia: (f: (a: string) => void) => void } }).echo;
@@ -231,11 +241,23 @@ export default function App() {
       if (!on && getState().view.name === 'car') closePlayer();
     };
     const onCar = (e: Event) => car(!!(e as CustomEvent).detail);
+    // iPhone : connexion mobile (économie de données) et raccourcis de l'icône (appui long)
+    const wn = window as unknown as { __echoCellular?: boolean; __echoAction?: (a: string) => void; __echoPendingAction?: string };
+    const onNet = (e: Event) => setState({ cellular: !!(e as CustomEvent).detail });
+    addEventListener('echo-net', onNet);
+    if (wn.__echoCellular !== undefined) setState({ cellular: !!wn.__echoCellular });
+    wn.__echoAction = (a: string) => {
+      if (a === 'resume') { if (!getState().playing) toggle(); go({ name: 'player' }); }
+      else if (a === 'favorites') go({ name: 'favorites' });
+      else if (a === 'search') go({ name: 'search', q: '' });
+      else if (a === 'mix') playDailyMix();
+    };
+    if (wn.__echoPendingAction) { const a = wn.__echoPendingAction; wn.__echoPendingAction = undefined; setTimeout(() => wn.__echoAction?.(a), 800); }
     addEventListener('echo-car', onCar);
     if (w.__echoCarState) car(true);
     w.__echoImport = (h: string) => { applySync(h).then(toast).catch(() => toast('Code de synchronisation illisible.')); };
     if (w.__echoPendingImport) { const h = w.__echoPendingImport; w.__echoPendingImport = undefined; w.__echoImport(h); }
-    return () => removeEventListener('echo-car', onCar);
+    return () => { removeEventListener('echo-car', onCar); removeEventListener('echo-net', onNet); };
   }, []);
   let main;
   switch (view.name) {
@@ -250,6 +272,8 @@ export default function App() {
     case 'stats': main = <Stats />; break;
     case 'artist': main = <ArtistView key={view.artist} artist={view.artist} />; break;
     case 'car': main = <CarView />; break;
+    case 'history': main = <History />; break;
+    case 'recap': main = <RecapView key={view.month} month={view.month} />; break;
     case 'player': main = <PlayerView tab={view.tab ?? (wide ? 'queue' : undefined)} wide={wide} />; break;
   }
   return <div className={`app ${night ? 'night' : 'day'} ${wide ? 'wide' : 'narrow'} ${isPlayer ? 'is-player' : ''} t-${pal}${!th.a ? ` m-${m || 'pop'}` : ''}${playing ? ' playing' : ''}`} style={style}>

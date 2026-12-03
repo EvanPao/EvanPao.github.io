@@ -28,6 +28,9 @@ export async function mountPlayer(el: HTMLElement) {
   const s = getState(); const first = s.queue[s.index];
   const opts: any = { width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, origin: location.origin } };
   if (first) opts.videoId = first;
+  // Reprise : le dernier son repart là où tu l'avais laissé
+  const pos = savedPos();
+  if (first && pos && pos.i === first && pos.t > 5) { opts.playerVars.start = Math.floor(pos.t); setTime(pos.t, pos.d || 0); }
   player = new YT.Player(target, { ...opts,
     events: {
       onReady: () => {
@@ -46,9 +49,23 @@ export async function mountPlayer(el: HTMLElement) {
   clearInterval(timer);
   timer = window.setInterval(() => {
     if (player?.getCurrentTime) setTime(player.getCurrentTime() || 0, player.getDuration() || 0);
-    if (getState().playing) { pendingSec += 0.25; if (Date.now() - lastFlush > 20000) flushLog(); }
+    if (getState().playing) { pendingSec += 0.25; if (Date.now() - lastFlush > 20000) flushLog(); if (Date.now() - lastPos > 4000) savePos(); }
   }, 250);
+  addEventListener('pagehide', savePos);
   document.addEventListener('visibilitychange', flushLog);
+}
+
+// ---------- Position de lecture (reprise à l'ouverture) ----------
+let lastPos = 0;
+function savePos() {
+  lastPos = Date.now();
+  const id = getState().queue[getState().index];
+  const t = player?.getCurrentTime?.() || 0, d = player?.getDuration?.() || 0;
+  if (!id || t < 5) return;
+  try { localStorage.setItem('echo:v1:pos', JSON.stringify({ i: id, t: d && t > d - 8 ? 0 : t, d })); } catch { /* */ }
+}
+export function savedPos(): { i: string; t: number; d?: number } | null {
+  try { return JSON.parse(localStorage.getItem('echo:v1:pos') || 'null'); } catch { return null; }
 }
 
 function onError(code: number) {
