@@ -60,7 +60,6 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
         setupRemote()
         let nc = NotificationCenter.default
         nc.addObserver(self, selector: #selector(wentBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
-        nc.addObserver(self, selector: #selector(wentBackground), name: UIApplication.willResignActiveNotification, object: nil)
         nc.addObserver(self, selector: #selector(audioInterrupted(_:)), name: AVAudioSession.interruptionNotification, object: nil)
         WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "echo-ads", encodedContentRuleList: Scripts.rules) { [weak self] list, _ in
             guard let self = self else { return }
@@ -91,10 +90,11 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
     }
 
     // MARK: arrière-plan
+    // Passage en arrière-plan : on ne touche pas à la session audio (la réactiver coupe le son un instant) ;
+    // on vérifie seulement que le lecteur joue encore, et on le relance s'il a été mis en pause.
     @objc private func wentBackground() {
         guard wantPlaying else { return }
-        try? AVAudioSession.sharedInstance().setActive(true)
-        resume(after: [0.3, 1.0, 2.0, 4.0])
+        resume(after: [0.15, 0.5, 1.0, 2.0, 4.0])
     }
 
     @objc private func audioInterrupted(_ n: Notification) {
