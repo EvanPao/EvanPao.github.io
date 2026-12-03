@@ -44,6 +44,10 @@
 
 ## Limites connues (dues à YouTube et aux téléphones)
 
+- **Sur PC, la musique continue en arrière-plan :**
+  - fermer la fenêtre ne quitte pas Écho : la musique continue et l'icône d'Écho reste près de l'horloge (zone de notification, flèche ^ si elle est cachée) ;
+  - clic droit sur l'icône : Lecture/Pause, Précédent, Suivant, Ouvrir Écho, **Quitter Écho** ;
+  - le PC ne se met pas en veille tout seul pendant la musique ; l'écran, lui, peut s'éteindre ou être verrouillé (Windows + L) sans couper le son.
 - **Écran verrouillé / app en arrière-plan :**
   - sur iPhone, la musique s'arrête quand tu verrouilles l'écran ou quittes l'app ;
   - c'est une règle d'iOS pour les lecteurs vidéo intégrés, aucune app web ne peut la contourner sans enfreindre les règles de YouTube ;
