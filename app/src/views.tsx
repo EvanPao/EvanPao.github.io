@@ -73,7 +73,12 @@ export function Home() {
   const history = useStore((s) => s.history);
   const curId = useStore((s) => s.queue[s.index]);
   const mood = curId ? moodOf(curId) : dominantMood(history.slice(0, 10).map((h) => moodOf(h)));
-  const [hello] = useState(() => pickHello(mood));
+  const [hello, setHello] = useState(() => pickHello(mood));
+  useEffect(() => { // nouvelle phrase quand on revient dans l'app après quelques minutes
+    let at = 0;
+    const f = () => { if (document.hidden) { at = Date.now(); return; } if (at && Date.now() - at > 2 * 60e3) { helloNow = ''; setHello(pickHello(mood)); } };
+    document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f);
+  }, [mood]);
   return <div className="view home">
     <div className="kicker">{dateLabel()}</div>
     <h1 className="hello serif">{greeting()}.<br />{accent(hello)}</h1>

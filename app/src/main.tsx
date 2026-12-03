@@ -3,6 +3,7 @@ import './styles.css';
 import App from './App';
 import { Lock, needsLock } from './Lock';
 import { useState } from 'react';
+import { getState } from './lib/store';
 
 function Root() {
   const [locked, setLocked] = useState(needsLock);
@@ -10,6 +11,20 @@ function Root() {
 }
 
 createRoot(document.getElementById('root')!).render(<Root />);
+
+// Retour dans l'app après un moment : si une nouvelle version d'Écho est en ligne, on la charge
+// (sauf pendant la musique, pour ne pas la couper).
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (!hiddenAt || Date.now() - hiddenAt < 3 * 60e3 || getState().playing || import.meta.env.DEV) return;
+  try {
+    const html = await (await fetch('/', { cache: 'no-store' })).text();
+    const live = html.match(/assets\/index-[\w-]+\.js/)?.[0];
+    const mine = [...document.scripts].map((s) => s.src).find((s) => /assets\/index-/.test(s));
+    if (live && mine && !mine.includes(live)) location.reload();
+  } catch { /* hors ligne */ }
+});
 
 // Mode hors ligne (PWA) : seulement là où le navigateur l'autorise (https ou localhost)
 if ('serviceWorker' in navigator && window.isSecureContext && !import.meta.env.DEV) {
