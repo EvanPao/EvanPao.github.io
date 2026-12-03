@@ -34,7 +34,11 @@ export function PlayerHost() {
       const slot = [...slots].reverse().find((s) => s.isConnected && s.offsetParent !== null);
       if (!slot && hidden && last !== 'ghost') { // invisible mais actif (apps)
         last = 'ghost';
-        Object.assign(el.style, { left: '0px', top: (innerHeight - 200) + 'px', width: '200px', height: '200px', visibility: 'visible', opacity: '0', pointerEvents: 'none', zIndex: '-1' });
+        // YouTube choisit la qualité (et donc le débit audio) selon la taille du lecteur en pixels réels :
+        // un lecteur invisible équivalent à du 720p donne un son nettement meilleur qu'un petit carré.
+        const dpr = window.devicePixelRatio || 1;
+        const w = Math.max(200, Math.round(1280 / dpr)), h = Math.max(200, Math.round(720 / dpr));
+        Object.assign(el.style, { left: '0px', top: '0px', width: w + 'px', height: h + 'px', visibility: 'visible', opacity: '0', pointerEvents: 'none', zIndex: '-1' });
       }
       if (!slot && !hidden && last !== 'none') { last = 'none'; el.style.visibility = 'hidden'; }
       if (slot) {
