@@ -11,6 +11,9 @@ import { channelName } from './lib/clean';
 import { next, prev, seek, toggle } from './lib/player';
 import { getTime } from './lib/store';
 import { useWakeLock } from './lib/wake';
+import { ArtistView, CarView, Settings, Stats } from './views2';
+import { applySync } from './lib/data';
+import { closePlayer, toast } from './lib/store';
 import { canSearchYouTube } from './lib/yt';
 
 function useWide() {
@@ -78,6 +81,7 @@ function TopNav({ wide }: { wide: boolean }) {
       <Icon n="search" size={20} />
       <input value={q} onFocus={() => view.name !== 'search' && setState({ view: { name: 'search', q: '' } })} onChange={(e) => setState({ view: { name: 'search', q: e.target.value } })} placeholder={canSearchYouTube() ? 'Chercher un titre, un artiste…' : 'Chercher dans mes playlists'} aria-label="Rechercher" />
     </div> : <span style={{ flex: 1 }} />}
+    <button className={'iconbtn ghost' + (view.name === 'settings' ? ' on' : '')} onClick={() => go({ name: 'settings' })} aria-label="Réglages"><Icon n="gear" size={20} /></button>
     <ThemeToggle />
   </header>;
 }
@@ -176,7 +180,21 @@ export default function App() {
     document.documentElement.style.background = night ? '#0b0a0e' : '#f8f6f3';
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', night ? '#0b0a0e' : '#f8f6f3');
   }, [night]);
-  const isPlayer = view.name === 'player';
+  const isPlayer = view.name === 'player' || view.name === 'car';
+  useEffect(() => { // mode voiture automatique (CarPlay, app iPhone) + codes de synchronisation reçus par l'app
+    const w = window as unknown as { __echoCarState?: boolean; __echoImport?: (h: string) => void; __echoPendingImport?: string };
+    const car = (on: boolean) => {
+      if (!getState().carAuto) return;
+      if (on && getState().view.name !== 'car') go({ name: 'car' });
+      if (!on && getState().view.name === 'car') closePlayer();
+    };
+    const onCar = (e: Event) => car(!!(e as CustomEvent).detail);
+    addEventListener('echo-car', onCar);
+    if (w.__echoCarState) car(true);
+    w.__echoImport = (h: string) => { applySync(h).then(toast).catch(() => toast('Code de synchronisation illisible.')); };
+    if (w.__echoPendingImport) { const h = w.__echoPendingImport; w.__echoPendingImport = undefined; w.__echoImport(h); }
+    return () => removeEventListener('echo-car', onCar);
+  }, []);
   let main;
   switch (view.name) {
     case 'home': main = <Home />; break;
@@ -186,12 +204,16 @@ export default function App() {
     case 'search': main = <Search q={view.q} />; break;
     case 'phone': main = <PhoneView />; break;
     case 'discover': main = <Discover />; break;
+    case 'settings': main = <Settings />; break;
+    case 'stats': main = <Stats />; break;
+    case 'artist': main = <ArtistView key={view.artist} artist={view.artist} />; break;
+    case 'car': main = <CarView />; break;
     case 'player': main = <PlayerView tab={view.tab ?? (wide ? 'queue' : undefined)} wide={wide} />; break;
   }
   return <div className={`app ${night ? 'night' : 'day'} ${wide ? 'wide' : 'narrow'} ${isPlayer ? 'is-player' : ''}`} style={style}>
     <div className="mesh" /><div className="grain" />
     <div className="layer">
-      {!(isPlayer && !wide) && <TopNav wide={wide} />}
+      {!(isPlayer && !wide) && view.name !== 'car' && <TopNav wide={wide} />}
       {wide && !isPlayer ? <div className="shell"><main>{main}</main><Platine /></div> : <main className="solo">{main}</main>}
       {!wide && !isPlayer && <div className="bottom">{id && <Dock />}<BottomNav /></div>}
       {!wide && !isPlayer && id && <FloatPlayer onOpen={() => go({ name: 'player' })} />}

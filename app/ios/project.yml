@@ -13,11 +13,14 @@ targets:
       properties:
         CFBundleDisplayName: "Echo"
         CFBundleName: "Echo"
-        CFBundleShortVersionString: "1.4"
-        CFBundleVersion: "5"
+        CFBundleShortVersionString: "1.5"
+        CFBundleVersion: "6"
         UILaunchScreen:
           UIColorName: ""
         UIBackgroundModes: [audio]
+        CFBundleURLTypes:
+          - CFBundleURLName: io.github.evanpao.echo
+            CFBundleURLSchemes: [echo]
         UIRequiresFullScreen: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]

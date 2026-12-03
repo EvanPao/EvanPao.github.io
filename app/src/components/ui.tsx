@@ -3,7 +3,7 @@ import { Icon } from './Icons';
 import { getState, go, isBlocked, moodOf, setState, toast, trackById, useStore, useTime, type Track } from '../lib/store';
 import { MOODS, MOOD_KEYS, type Mood } from '../lib/moods';
 import { channelName, fmtTime, thumb } from '../lib/clean';
-import { addToMine, addToQueue, createMine, cycleRepeat, next, playNext, prev, seek, toggle, toggleFavorite, toggleShuffle } from '../lib/player';
+import { addToMine, addToQueue, createMine, cycleRepeat, radioFrom, next, playNext, prev, seek, toggle, toggleFavorite, toggleShuffle } from '../lib/player';
 
 export const moodVars = (m: Mood) => ({ '--a': MOODS[m].a, '--b': MOODS[m].b }) as CSSProperties;
 
@@ -102,6 +102,8 @@ function Menu({ t, onClose }: { t: Track; onClose: () => void }) {
       <button role="menuitem" onClick={() => { playNext(t.id); onClose(); }}><Icon n="play" size={18} />Lire ensuite</button>
       <button role="menuitem" onClick={() => { addToQueue(t.id); onClose(); }}><Icon n="queue" size={18} />Ajouter à la file</button>
       <button role="menuitem" onClick={() => { toggleFavorite(t.id); onClose(); }}><Icon n="heartO" size={18} />{getState().favorites.includes(t.id) ? 'Retirer des favoris' : 'Ajouter aux favoris'}</button>
+      <button role="menuitem" onClick={() => { radioFrom(t.id); onClose(); }}><Icon n="spark" size={18} />Radio à partir de ce son</button>
+      {channelName(t.author) && <button role="menuitem" onClick={() => { go({ name: 'artist', artist: channelName(t.author) }); onClose(); }}><Icon n="mic" size={18} />Voir l’artiste</button>}
       <button role="menuitem" onClick={() => setLists(true)}><Icon n="plus" size={18} />Ajouter à une playlist…</button>
       <button role="menuitem" onClick={() => setMoods(true)}><span className="mdot" style={moodVars(moodOf(t.id))} />Changer l’ambiance</button>
       <a role="menuitem" href={`https://www.youtube.com/watch?v=${t.id}`} target="_blank" rel="noreferrer"><Icon n="ext" size={18} />Ouvrir sur YouTube</a>
@@ -140,6 +142,6 @@ export function NowInfo({ big }: { big?: boolean }) {
   if (!t) return <div className="nowinfo"><div className={'np-title serif' + (big ? ' big' : '')}>Rien en lecture</div><div className="soft">Choisis une playlist pour commencer.</div></div>;
   return <div className="nowinfo">
     <div className={'np-title serif' + (big ? ' big' : '') + (t.title.length > 42 ? ' long' : '')}>{t.title}</div>
-    <div className="np-sub"><span className="soft">{channelName(t.author)}</span><FavButton id={t.id} /></div>
+    <div className="np-sub"><button className="soft artist-link" onClick={() => channelName(t.author) && go({ name: 'artist', artist: channelName(t.author) })}>{channelName(t.author)}</button><FavButton id={t.id} /></div>
   </div>;
 }

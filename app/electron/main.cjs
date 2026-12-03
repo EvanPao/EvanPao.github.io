@@ -57,7 +57,7 @@ async function createWindow() {
   // Recherche dans tout YouTube : seule la recherche interne de YouTube est autorisée.
   ipcMain.removeHandler('echo-yt');
   ipcMain.handle('echo-yt', async (_e, p, body) => {
-    if (typeof p !== 'string' || !/^\/youtubei\/v1\/search(\?|$)/.test(p) || typeof body !== 'string' || body.length > 20000) throw new Error('refusé');
+    if (typeof p !== 'string' || !/^\/youtubei\/v1\/(search|next)(\?|$)/.test(p) || typeof body !== 'string' || body.length > 20000) throw new Error('refusé');
     const r = await net.fetch('https://www.youtube.com' + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return r.text();

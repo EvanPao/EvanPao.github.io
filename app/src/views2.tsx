@@ -1,0 +1,268 @@
+// Réglages, stats, page artiste, mode voiture, nouveautés.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Icon } from './components/Icons';
+import { Empty, Progress, Thumb, TrackRow } from './components/ui';
+import { closePlayer, getState, go, setState, toast, trackById, useStore, type Track } from './lib/store';
+import { channelName, fold } from './lib/clean';
+import { addManyToMine, next, playList, prev, toggle } from './lib/player';
+import { backupNow, importFile, syncChunks } from './lib/data';
+import { canSearchYouTube, latestFrom, searchYouTube, type Fresh } from './lib/yt';
+
+const isIOSApp = () => !!(window as unknown as { echo?: { ios?: boolean } }).echo?.ios;
+const day = (t: number) => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+
+// ---------- Réglages ----------
+export function Settings() {
+  const backupAt = useStore((s) => s.backupAt); const radio = useStore((s) => s.radio); const carAuto = useStore((s) => s.carAuto);
+  const file = useRef<HTMLInputElement>(null);
+  const [qr, setQr] = useState<string[] | null>(null);
+  const [k, setK] = useState(0);
+  useEffect(() => {
+    if (!qr) return;
+    import('qrcode').then((Q) => Promise.all(syncChunks().map((u) => Q.toString(u, { type: 'svg', margin: 1, errorCorrectionLevel: 'L', color: { dark: '#17151a', light: '#ffffff' } }))))
+      .then((svgs) => { if (qr.length === 0) setQr(svgs); }).catch(() => toast('QR code impossible à créer.'));
+  }, [qr]);
+  return <div className="view settings">
+    <h1 className="title serif">Réglages</h1>
+
+    <section className="card glass set">
+      <h2>Sauvegarde</h2>
+      <p className="soft">Favoris, playlists créées, historique et stats. À garder dans Fichiers ou iCloud Drive : si Écho doit être réinstallé, tu retrouves tout.</p>
+      <p className="small">{backupAt ? `Dernière sauvegarde : ${day(backupAt)}` : 'Aucune sauvegarde pour l’instant.'}</p>
+      <div className="row">
+        <button className="btn" onClick={backupNow}><Icon n="down" size={18} />Sauvegarder</button>
+        <button className="btn ghost" onClick={() => file.current?.click()}><Icon n="refresh" size={18} />Restaurer</button>
+        <input ref={file} type="file" accept=".json,application/json" hidden onChange={async (e) => {
+          const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+          try { const r = await importFile(f); toast(`Restauré : ${r.favs} favoris et ${r.lists} playlists ajoutés.`); } catch { toast('Ce fichier n’est pas une sauvegarde Écho.'); }
+        }} />
+      </div>
+      <p className="soft small">Restaurer ajoute ce qui manque, sans rien effacer.</p>
+    </section>
+
+    <section className="card glass set">
+      <h2>Synchroniser avec mon autre appareil</h2>
+      <p><b>Du PC vers l’iPhone :</b> affiche le code ci-dessous sur le PC, puis vise-le avec l’appareil photo de l’iPhone et touche « Ouvrir dans Echo ». Tes favoris et tes playlists créées s’ajoutent.</p>
+      {!qr ? <button className="btn ghost" onClick={() => { setQr([]); setK(0); }}><Icon n="phone" size={18} />Afficher le code</button>
+        : qr.length === 0 ? <p className="soft">Création du code…</p>
+        : <div className="qr-box">
+          <div className="qrimg sync-qr" dangerouslySetInnerHTML={{ __html: qr[k] }} />
+          {qr.length > 1 && <div className="row center"><button className="btn ghost sm" disabled={k === 0} onClick={() => setK(k - 1)}>Précédent</button><b>Code {k + 1} sur {qr.length}</b><button className="btn ghost sm" disabled={k === qr.length - 1} onClick={() => setK(k + 1)}>Suivant</button></div>}
+          {qr.length > 1 && <p className="soft small">Scanne les codes un par un.</p>}
+        </div>}
+      <p style={{ marginTop: 16 }}><b>De l’iPhone vers le PC :</b> sur l’iPhone, « Sauvegarder », envoie le fichier sur le PC (mail, WhatsApp, iCloud…), puis « Restaurer » sur le PC.</p>
+    </section>
+
+    <section className="card glass set">
+      <h2>Lecture</h2>
+      <label className="switch-row"><input type="checkbox" checked={radio} onChange={(e) => setState({ radio: e.target.checked })} />
+        <span><b>Lecture continue</b><small className="soft">Quand la file se termine, Écho enchaîne sur des sons similaires au lieu de recommencer.</small></span></label>
+    </section>
+
+    <section className="card glass set">
+      <h2>Mode voiture</h2>
+      <p className="soft">Un écran simple avec de gros boutons, pour le téléphone sur son support.</p>
+      {isIOSApp() && <label className="switch-row"><input type="checkbox" checked={carAuto} onChange={(e) => setState({ carAuto: e.target.checked })} />
+        <span><b>Automatique avec CarPlay</b><small className="soft">S’ouvre quand l’iPhone se connecte à CarPlay, se ferme quand il se déconnecte.</small></span></label>}
+      <button className="btn ghost" onClick={() => go({ name: 'car' })}><Icon n="car" size={18} />Ouvrir le mode voiture</button>
+    </section>
+
+    <section className="card glass set">
+      <h2>Mes stats</h2>
+      <p className="soft">Tes artistes et sons les plus écoutés.</p>
+      <button className="btn ghost" onClick={() => go({ name: 'stats' })}><Icon n="chart" size={18} />Voir mes stats</button>
+    </section>
+  </div>;
+}
+
+// ---------- Stats ----------
+type Period = 'week' | 'month' | 'all';
+const PERIODS: { k: Period; l: string; ms: number }[] = [{ k: 'week', l: '7 jours', ms: 7 * 864e5 }, { k: 'month', l: '30 jours', ms: 30 * 864e5 }, { k: 'all', l: 'Depuis le début', ms: Infinity }];
+
+export function useStats(period: Period) {
+  const log = useStore((s) => s.log);
+  return useMemo(() => {
+    const from = Date.now() - PERIODS.find((p) => p.k === period)!.ms;
+    const rows = log.filter((l) => l.t >= from && l.s >= 20); // écouté au moins 20 s
+    const secs = rows.reduce((a, l) => a + l.s, 0);
+    const songs = new Map<string, number>(); const artists = new Map<string, { n: number; s: number; id: string }>();
+    for (const l of rows) {
+      songs.set(l.i, (songs.get(l.i) || 0) + 1);
+      const t = trackById(l.i); const a = t ? channelName(t.author) : '';
+      if (a) { const x = artists.get(a) || { n: 0, s: 0, id: l.i }; x.n++; x.s += l.s; artists.set(a, x); }
+    }
+    const topSongs = [...songs].sort((a, b) => b[1] - a[1]).slice(0, 10);
+    const topArtists = [...artists].sort((a, b) => b[1].s - a[1].s).slice(0, 5);
+    return { minutes: Math.round(secs / 60), plays: rows.length, distinct: songs.size, topSongs, topArtists };
+  }, [log, period]);
+}
+
+export function Stats() {
+  const [period, setPeriod] = useState<Period>('month');
+  const st = useStats(period); const curId = useStore((s) => s.queue[s.index]);
+  const ids = st.topSongs.map(([id]) => id);
+  return <div className="view">
+    <div className="kicker">Écho</div>
+    <h1 className="title serif">Mes stats</h1>
+    <div className="seg">{PERIODS.map((p) => <button key={p.k} className={period === p.k ? 'on' : ''} onClick={() => setPeriod(p.k)}>{p.l}</button>)}</div>
+    {st.plays === 0 ? <Empty title="Pas encore de stats">Écoute quelques sons : tes stats apparaîtront ici.</Empty> : <>
+      <div className="stat-tiles">
+        <div className="card glass"><b className="serif">{st.minutes >= 120 ? `${Math.round(st.minutes / 6) / 10} h` : `${st.minutes} min`}</b><small className="soft">d’écoute</small></div>
+        <div className="card glass"><b className="serif">{st.plays}</b><small className="soft">écoutes</small></div>
+        <div className="card glass"><b className="serif">{st.distinct}</b><small className="soft">sons différents</small></div>
+      </div>
+      <div className="sec-head"><h2>Artistes les plus écoutés</h2></div>
+      <div className="artists">{st.topArtists.map(([a, x], i) => <button key={a} className="artist-card" onClick={() => go({ name: 'artist', artist: a })}>
+        <span className="rank serif">{i + 1}</span><Thumb id={x.id} w={64} radius={32} /><span className="tt"><b>{a}</b><small className="soft">{Math.max(1, Math.round(x.s / 60))} min · {x.n} écoute{x.n > 1 ? 's' : ''}</small></span>
+      </button>)}</div>
+      <div className="sec-head"><h2>Sons les plus écoutés</h2>{ids.length > 0 && <button className="linkbtn" onClick={() => playList(ids, undefined, { kind: 'track', title: 'Mes sons les plus écoutés' }, false)}>Tout lire</button>}</div>
+      <div className="list">{st.topSongs.map(([id, n], i) => <TrackRow key={id} id={id} num={i + 1} current={id === curId} onPlay={() => playList(ids, id, { kind: 'track', title: 'Mes sons les plus écoutés' })}
+        extra={<span className="soft small" style={{ whiteSpace: 'nowrap' }}>{n}×</span>} />)}</div>
+    </>}
+    <p className="soft small" style={{ marginTop: 24 }}>Compté à partir du 3 décembre 2026 (les écoutes d’avant ne sont pas connues). Un son compte s’il est écouté au moins 20 secondes.</p>
+  </div>;
+}
+
+export function StatsCard() {
+  const st = useStats('week');
+  if (st.plays < 3) return null;
+  const top = st.topArtists[0];
+  return <button className="card glass stats-card" onClick={() => go({ name: 'stats' })}>
+    <Icon n="chart" size={22} />
+    <span><b>Cette semaine : {st.minutes >= 120 ? `${Math.round(st.minutes / 6) / 10} h` : `${st.minutes} min`} de musique</b>
+      <small className="soft">{top ? `Ton artiste n°1 : ${top[0]}` : `${st.plays} écoutes`} · voir mes stats</small></span>
+  </button>;
+}
+
+// ---------- Page artiste ----------
+export function ArtistView({ artist }: { artist: string }) {
+  const playlists = useStore((s) => s.playlists), mine = useStore((s) => s.mine), extra = useStore((s) => s.extra), discover = useStore((s) => s.discover);
+  const curId = useStore((s) => s.queue[s.index]);
+  const [web, setWeb] = useState<string[] | null>(null);
+  const key = fold(artist);
+  const local = useMemo(() => {
+    const seen = new Set<string>(); const out: string[] = [];
+    const all: Track[] = [...mine.flatMap((p) => p.tracks), ...playlists.flatMap((p) => p.tracks), ...discover.flatMap((p) => p.tracks), ...Object.values(extra)];
+    for (const t of all) if (!seen.has(t.id) && !t.unavailable && (fold(channelName(t.author)) === key || fold(t.title).startsWith(key + ' '))) { seen.add(t.id); out.push(t.id); }
+    return out;
+  }, [playlists, mine, extra, discover, key]);
+  useEffect(() => {
+    if (!canSearchYouTube()) { setWeb([]); return; }
+    let off = false;
+    searchYouTube(artist).then((r) => {
+      if (off) return;
+      setState((s) => ({ web: { ...s.web, ...Object.fromEntries(r.tracks.map((t) => [t.id, t])) } }));
+      // d'abord les vidéos de l'artiste lui-même
+      const mineFirst = [...r.tracks].sort((a, b) => +(fold(channelName(b.author)).includes(key)) - +(fold(channelName(a.author)).includes(key)));
+      setWeb(mineFirst.map((t) => t.id).filter((id) => !local.includes(id)));
+    }).catch(() => { if (!off) setWeb([]); });
+    return () => { off = true; };
+  }, [artist]); // eslint-disable-line react-hooks/exhaustive-deps
+  const all = [...local, ...(web || [])];
+  const src = { kind: 'artist' as const, title: artist };
+  const cover = all[0];
+  return <div className="view">
+    <div className="artist-head">
+      {cover ? <Thumb id={cover} q="hqdefault" w={150} radius={75} /> : <div className="thumb ph" style={{ width: 150, height: 150, borderRadius: 75 }} />}
+      <div>
+        <div className="kicker">Artiste</div>
+        <h1 className="title serif">{artist}</h1>
+        <div className="row">
+          <button className="btn" disabled={!all.length} onClick={() => playList(all, undefined, src, false)}><Icon n="play" size={18} />Lire</button>
+          <button className="btn ghost" disabled={!all.length} onClick={() => playList(all, undefined, src, true)}><Icon n="shuffle" size={18} />Aléatoire</button>
+        </div>
+      </div>
+    </div>
+    {local.length > 0 && <><div className="sec-head"><h2>Dans ta musique</h2></div>
+      <div className="list">{local.map((id) => <TrackRow key={id} id={id} current={id === curId} onPlay={() => playList(all, id, src)} />)}</div></>}
+    {canSearchYouTube() && <><div className="sec-head"><h2>Sur YouTube</h2>{web === null && <span className="soft small">Recherche…</span>}</div>
+      <div className="list">{(web || []).map((id) => <TrackRow key={id} id={id} current={id === curId} onPlay={() => playList(all, id, src)} />)}</div></>}
+    {!all.length && web !== null && <Empty title="Rien trouvé">{canSearchYouTube() ? 'Aucun son trouvé pour cet artiste.' : 'La recherche dans tout YouTube est dans l’app iPhone et l’app PC.'}</Empty>}
+  </div>;
+}
+
+// ---------- Mode voiture ----------
+export function CarView() {
+  const id = useStore((s) => s.queue[s.index]); const playing = useStore((s) => s.playing); const source = useStore((s) => s.source);
+  const t = id ? trackById(id) : undefined;
+  useEffect(() => { // écran allumé tant que le mode voiture est ouvert (si possible)
+    let lock: { release: () => Promise<void> } | null = null;
+    const nav = navigator as unknown as { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } };
+    const get = () => nav.wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => {});
+    get(); const v = () => { if (!document.hidden) get(); };
+    document.addEventListener('visibilitychange', v);
+    return () => { document.removeEventListener('visibilitychange', v); lock?.release().catch(() => {}); };
+  }, []);
+  const fav = getState().favorites;
+  return <div className="carview">
+    <div className="car-top">
+      <span className="kicker"><Icon n="car" size={16} /> Mode voiture{source ? ` · ${source.title}` : ''}</span>
+      <button className="btn ghost sm" onClick={() => closePlayer()}>Quitter</button>
+    </div>
+    <div className="car-now">
+      {id ? <Thumb id={id} q="hqdefault" radius={22} /> : <div className="thumb ph" />}
+      <div className="car-title serif">{t?.title ?? 'Rien en lecture'}</div>
+      <div className="car-artist">{t ? channelName(t.author) : 'Lance tes favoris pour commencer'}</div>
+      <Progress />
+    </div>
+    <div className="car-ctrl">
+      <button onClick={prev} aria-label="Précédent"><Icon n="prev" size={54} /></button>
+      <button className="main" onClick={() => (id ? toggle() : fav.length && playList(fav, undefined, { kind: 'favorites', title: 'Favoris' }, true))} aria-label={playing ? 'Pause' : 'Lecture'}><Icon n={playing ? 'pause' : 'play'} size={64} /></button>
+      <button onClick={() => next()} aria-label="Suivant"><Icon n="next" size={54} /></button>
+    </div>
+  </div>;
+}
+
+// ---------- Nouveautés (zone Découvrir) ----------
+const NEW_KEY = 'echo:v1:fresh';
+export function NewReleases() {
+  const log = useStore((s) => s.log); const history = useStore((s) => s.history);
+  const curId = useStore((s) => s.queue[s.index]);
+  const [items, setItems] = useState<Fresh[] | null>(null);
+  const artists = useMemo(() => {
+    const count = new Map<string, number>();
+    for (const l of log.slice(-1500)) { const t = trackById(l.i); const a = t ? channelName(t.author) : ''; if (a) count.set(a, (count.get(a) || 0) + l.s + 30); }
+    for (const id of history) { const t = trackById(id); const a = t ? channelName(t.author) : ''; if (a) count.set(a, (count.get(a) || 0) + 60); }
+    return [...count].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([a]) => a);
+  }, [log, history]);
+  useEffect(() => {
+    if (!canSearchYouTube() || !artists.length) { setItems([]); return; }
+    const sig = artists.join('|');
+    try { const c = JSON.parse(localStorage.getItem(NEW_KEY) || 'null'); if (c && c.sig === sig && Date.now() - c.at < 6 * 3600e3) { setItems(c.items); return; } } catch { /* */ }
+    let off = false;
+    (async () => {
+      const all: Fresh[] = [];
+      for (const a of artists) { try { all.push(...(await latestFrom(a)).slice(0, 3)); } catch { /* */ } if (off) return; }
+      const seen = new Set<string>(); const uniq = all.filter((x) => !seen.has(x.id) && seen.add(x.id)).sort((x, y) => x.days - y.days).slice(0, 15);
+      setItems(uniq);
+      try { localStorage.setItem(NEW_KEY, JSON.stringify({ sig, at: Date.now(), items: uniq })); } catch { /* */ }
+    })();
+    return () => { off = true; };
+  }, [artists]);
+  useEffect(() => { if (items?.length) setState((s) => ({ web: { ...s.web, ...Object.fromEntries(items.map((t) => [t.id, { id: t.id, title: t.title, author: t.author }])) } })); }, [items]);
+  if (!canSearchYouTube() || !artists.length) return null;
+  const ids = (items || []).map((x) => x.id);
+  return <>
+    <div className="sec-head"><h2>Nouveautés de tes artistes</h2>{items === null ? <span className="soft small">Recherche…</span> : ids.length > 0 && <button className="linkbtn" onClick={() => playList(ids, undefined, { kind: 'track', title: 'Nouveautés de tes artistes' }, false)}>Tout lire</button>}</div>
+    {items && !items.length && <p className="soft small">Rien de nouveau ces deux derniers mois chez tes artistes préférés.</p>}
+    <div className="list">{(items || []).map((x) => <TrackRow key={x.id} id={x.id} current={x.id === curId} onPlay={() => playList(ids, x.id, { kind: 'track', title: 'Nouveautés de tes artistes' })}
+      extra={<span className="soft small" style={{ whiteSpace: 'nowrap' }}>{x.ago.replace(/^il y a /, '')}</span>} />)}</div>
+  </>;
+}
+
+// ---------- Ajouter plusieurs sons à une playlist ----------
+export function AddAllMenu({ ids, label = 'Tout ajouter à une playlist' }: { ids: string[]; label?: string }) {
+  const mine = useStore((s) => s.mine);
+  const [open, setOpen] = useState(false); const [name, setName] = useState('');
+  if (!ids.length) return null;
+  return <div className="menu-wrap" style={{ display: 'inline-block' }}>
+    <button className="btn ghost sm" onClick={() => setOpen(!open)}><Icon n="plus" size={16} />{label}</button>
+    {open && <div className="menu glass" style={{ left: 0, right: 'auto' }} role="menu">
+      {mine.map((p) => <button key={p.id} role="menuitem" onClick={() => { addManyToMine(p.id, ids); setOpen(false); }}><Icon n="disc" size={18} />{p.title}</button>)}
+      <form className="menu-new" onSubmit={(e) => { e.preventDefault(); addManyToMine(null, ids, name); setOpen(false); setName(''); }}>
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nouvelle playlist…" aria-label="Nom de la nouvelle playlist" />
+        <button className="iconbtn sm" type="submit" aria-label="Créer"><Icon n="plus" size={18} /></button>
+      </form>
+    </div>}
+  </div>;
+}

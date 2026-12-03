@@ -1,7 +1,8 @@
 // Lecteur YouTube officiel (IFrame Player API) + file d'attente.
 // Le lecteur est toujours visible, à sa taille standard, avec ses propres commandes.
 import { getState, isBlocked, remember, setState, setTime, toast, trackById, type Playlist, type Track } from './store';
-import { playlistIdFromLink } from './clean';
+import { playlistIdFromLink, channelName } from './clean';
+import { canSearchYouTube, mixFor } from './yt';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare global { interface Window { YT: any; onYouTubeIframeAPIReady: () => void } }
@@ -35,7 +36,7 @@ export async function mountPlayer(el: HTMLElement) {
       },
       onStateChange: (e: any) => {
         const st = e.data;
-        if (st === 1) setState({ playing: true });
+        if (st === 1) { setState({ playing: true }); logStart(); }
         if (st === 2 || st === 0 || st === -1 || st === 5) setState({ playing: false });
         if (st === 0) onEnded();
       },
@@ -45,7 +46,9 @@ export async function mountPlayer(el: HTMLElement) {
   clearInterval(timer);
   timer = window.setInterval(() => {
     if (player?.getCurrentTime) setTime(player.getCurrentTime() || 0, player.getDuration() || 0);
+    if (getState().playing) { pendingSec += 0.25; if (Date.now() - lastFlush > 20000) flushLog(); }
   }, 250);
+  document.addEventListener('visibilitychange', flushLog);
 }
 
 function onError(code: number) {
@@ -64,12 +67,30 @@ function onEnded() {
   next(true);
 }
 
+// ---------- Journal d'écoute (pour « Mes stats ») ----------
+let loads = 0, logged = -1, pendingSec = 0, lastFlush = Date.now();
+function logStart() {
+  if (logged === loads) return;
+  const id = getState().queue[getState().index]; if (!id) return;
+  flushLog(); logged = loads;
+  setState((s) => ({ log: [...s.log, { i: id, t: Date.now(), s: 0 }].slice(-6000) }));
+}
+function flushLog() {
+  lastFlush = Date.now();
+  if (pendingSec < 1) return;
+  const add = Math.round(pendingSec); pendingSec = 0;
+  setState((s) => { if (!s.log.length) return {}; const log = [...s.log]; const last = log[log.length - 1]; log[log.length - 1] = { ...last, s: last.s + add }; return { log }; });
+}
+
 function loadIndex(i: number) {
   const s = getState(); const id = s.queue[i];
   if (!id) return;
+  flushLog(); loads++;
   setState((st) => ({ index: i, history: [id, ...st.history.filter((h) => h !== id)].slice(0, 40) }));
   setTime(0, 0);
   if (player?.loadVideoById && getState().ready) player.loadVideoById(id); else pendingId = id;
+  // dernier morceau de la file : on prépare la suite à l'avance (pas de blanc, même téléphone verrouillé)
+  if (getState().radio && getState().repeat !== 'one' && atEnd()) setTimeout(() => { if (atEnd()) extendWithRadio(); }, 4000);
 }
 
 // Saute les morceaux connus comme non lisibles
@@ -85,7 +106,58 @@ function step(from: number, dir: 1 | -1, auto: boolean): number | null {
   return null;
 }
 
+// fin de la file : radio (sons similaires) si elle est activée
+function atEnd(): boolean {
+  const s = getState();
+  for (let k = s.index + 1; k < s.queue.length; k++) if (!isBlocked(s.queue[k], s)) return false;
+  return true;
+}
+let radioBusy = false;
+async function similarTo(id: string): Promise<Track[]> {
+  if (canSearchYouTube()) { try { const t = await mixFor(id); if (t.length) return t; } catch { /* repli ci-dessous */ } }
+  // sans l'app : la sélection « Mix » lue par le lecteur officiel
+  const host = document.createElement('div');
+  Object.assign(host.style, { position: 'fixed', left: '0', top: '0', width: '320px', height: '180px', opacity: '0', pointerEvents: 'none', zIndex: '-2' });
+  document.body.appendChild(host);
+  try {
+    const { ids } = await listVideos(host, 'RD' + id, [id]);
+    const out: Track[] = [];
+    for (let i = 0; i < ids.length; i += 6) out.push(...(await Promise.all(ids.slice(i, i + 6).map((v) => (trackById(v) ? Promise.resolve(trackById(v)!) : oembed(v))))));
+    return out.filter((t) => !t.unavailable);
+  } finally { host.remove(); }
+}
+async function extendWithRadio(): Promise<boolean> {
+  if (radioBusy) return false;
+  const s = getState(); const seed = s.queue[s.index]; if (!seed) return false;
+  radioBusy = true;
+  try {
+    const found = (await similarTo(seed)).filter((t) => !getState().queue.includes(t.id) && !isBlocked(t.id));
+    if (!found.length) return false;
+    setState((st) => ({ web: { ...st.web, ...Object.fromEntries(found.map((t) => [t.id, t])) } }));
+    remember(found.map((t) => t.id));
+    const seedT = trackById(seed);
+    setState((st) => ({ queue: [...st.queue, ...found.map((t) => t.id)], base: [...st.base, ...found.map((t) => t.id)], source: st.source?.kind === 'radio' ? st.source : { kind: 'radio', title: `Radio · ${seedT ? channelName(seedT.author) || seedT.title : 'Écho'}` } }));
+    return true;
+  } catch { return false; } finally { radioBusy = false; }
+}
+// « Radio à partir de ce son » (menu d'un morceau)
+export async function radioFrom(id: string) {
+  const t = trackById(id);
+  playList([id], id, { kind: 'radio', title: `Radio · ${t ? channelName(t.author) || t.title : 'Écho'}` });
+  toast('Radio lancée : des sons similaires vont suivre.');
+  await extendWithRadio();
+}
+
 export function next(auto = false) {
+  const s0 = getState();
+  if (s0.radio && s0.repeat !== 'one' && s0.queue.length && atEnd()) {
+    const at = s0.index;
+    extendWithRadio().then((ok) => { if (ok && getState().index === at) loadIndex(at + 1); else if (!ok) next2(auto); });
+    return;
+  }
+  next2(auto);
+}
+function next2(auto: boolean) {
   const i = step(getState().index, 1, auto);
   if (i === null) { player?.stopVideo?.(); setState({ playing: false }); return; }
   loadIndex(i);
@@ -161,7 +233,7 @@ export function toggleFavorite(id: string) {
 }
 
 // ---------- Lecture des playlists (lecteur officiel + oEmbed, sans clé) ----------
-async function oembed(id: string): Promise<Track> {
+export async function oembed(id: string): Promise<Track> {
   try {
     const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent('https://www.youtube.com/watch?v=' + id)}`);
     if (!r.ok) return { id, title: 'Vidéo indisponible', author: '', unavailable: true };
@@ -262,6 +334,28 @@ export function removeFromMine(pid: string, id: string) {
 }
 export function renameMine(pid: string, title: string) {
   setState((s) => ({ mine: s.mine.map((x) => (x.id === pid ? { ...x, title: title.trim() || x.title } : x)) }));
+}
+export function moveInMine(pid: string, from: number, to: number) {
+  setState((s) => ({ mine: s.mine.map((x) => { if (x.id !== pid || to < 0 || to >= x.tracks.length) return x; const t = [...x.tracks]; const [m] = t.splice(from, 1); t.splice(to, 0, m); return { ...x, tracks: t }; }) }));
+}
+export function addManyToMine(pid: string | null, ids: string[], newTitle?: string): string {
+  remember(ids);
+  const tracks = ids.map((id) => trackById(id)).filter(Boolean) as Track[];
+  if (!pid) {
+    const id = 'my-' + Date.now().toString(36);
+    setState((s) => ({ mine: [...s.mine, { id, title: (newTitle || '').trim() || 'Ma playlist', tracks }] }));
+    toast(`Playlist « ${(newTitle || '').trim() || 'Ma playlist'} » créée avec ${tracks.length} titres.`);
+    return id;
+  }
+  const p = getState().mine.find((x) => x.id === pid); if (!p) return pid;
+  const have = new Set(p.tracks.map((t) => t.id)); const add = tracks.filter((t) => !have.has(t.id));
+  setState((s) => ({ mine: s.mine.map((x) => (x.id === pid ? { ...x, tracks: [...x.tracks, ...add] } : x)) }));
+  toast(`${add.length} titre${add.length > 1 ? 's' : ''} ajouté${add.length > 1 ? 's' : ''} à « ${p.title} ».`);
+  return pid;
+}
+export function addSearch(q: string) {
+  const v = q.trim(); if (v.length < 2) return;
+  setState((s) => ({ searches: [v, ...s.searches.filter((x) => x.toLowerCase() !== v.toLowerCase())].slice(0, 10) }));
 }
 export function deleteMine(pid: string) { setState((s) => ({ mine: s.mine.filter((x) => x.id !== pid) })); }
 

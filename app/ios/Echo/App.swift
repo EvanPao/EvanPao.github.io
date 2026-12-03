@@ -18,6 +18,13 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         window?.makeKeyAndVisible()
         return true
     }
+
+    // echo://sync#… : code de synchronisation scanné avec l'appareil photo
+    func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+        guard url.scheme == "echo" else { return false }
+        (window?.rootViewController as? EchoViewController)?.receiveSync(url.fragment ?? "")
+        return true
+    }
 }
 
 final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
@@ -30,6 +37,9 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
     private var artwork: MPMediaItemArtwork?
     private var artworkId = ""
     private let keepAlive = KeepAlive()
+    private var pageReady = false
+    private var pendingSync: String?
+    private var inCar = false
 
     override func loadView() {
         let cfg = WKWebViewConfiguration()
@@ -63,6 +73,7 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
         let nc = NotificationCenter.default
         nc.addObserver(self, selector: #selector(wentBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
         nc.addObserver(self, selector: #selector(audioInterrupted(_:)), name: AVAudioSession.interruptionNotification, object: nil)
+        nc.addObserver(self, selector: #selector(routeChanged), name: AVAudioSession.routeChangeNotification, object: nil)
         WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "echo-ads", encodedContentRuleList: Scripts.rules) { [weak self] list, _ in
             guard let self = self else { return }
             if let list = list { self.web.configuration.userContentController.add(list) }
@@ -74,6 +85,7 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
     func userContentController(_ uc: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
         if type == "frame" { playerFrame = message.frameInfo; return }
+        if type == "save", let name = body["name"] as? String, let text = body["text"] as? String { share(name: name, text: text); return }
         if type == "media", let action = body["action"] as? String, action == "next" || action == "prev" {
             change("window.__echoMedia('\(action)')")
             return
@@ -134,6 +146,49 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
     }
 
     private func page(_ js: String) { web.evaluateJavaScript(js) { _, _ in } }
+
+    // MARK: CarPlay : mode voiture automatique
+    @objc private func routeChanged() { DispatchQueue.main.async { self.reportCar() } }
+
+    private func reportCar() {
+        let car = AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .carAudio }
+        UIApplication.shared.isIdleTimerDisabled = car
+        let changed = car != inCar
+        inCar = car
+        if pageReady && (changed || car) {
+            page("window.__echoCarState = \(car); window.dispatchEvent(new CustomEvent('echo-car', { detail: \(car) }))")
+        }
+    }
+
+    // MARK: synchronisation et sauvegarde
+    func receiveSync(_ hash: String) {
+        guard !hash.isEmpty else { return }
+        pendingSync = hash
+        if pageReady { deliverSync() }
+    }
+
+    private func deliverSync() {
+        guard let h = pendingSync, let data = try? JSONSerialization.data(withJSONObject: [h]), let arr = String(data: data, encoding: .utf8) else { return }
+        pendingSync = nil
+        page("(function (h) { if (window.__echoImport) window.__echoImport(h); else window.__echoPendingImport = h; })(\(arr)[0])")
+    }
+
+    private func share(name: String, text: String) {
+        let safe = name.replacingOccurrences(of: "/", with: "-")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(safe)
+        do { try text.write(to: url, atomically: true, encoding: .utf8) } catch { return }
+        let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        vc.popoverPresentationController?.sourceView = view
+        vc.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        present(vc, animated: true)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard webView.url?.host == site.host else { return }
+        pageReady = true
+        reportCar()
+        if pendingSync != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in self?.deliverSync() } }
+    }
 
     // MARK: écran verrouillé / centre de contrôle
     private func setupRemote() {
@@ -224,13 +279,14 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
         present(a, animated: true)
     }
 
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { pageReady = false; webView.reload() }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { retryLater(error) }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { retryLater(error) }
 
     private func retryLater(_ error: Error) {
         let e = error as NSError
+        pageReady = false
         // navigations annulées ou remplacées : pas une panne réseau
         if e.code == NSURLErrorCancelled || e.domain == "WebKitErrorDomain" { return }
         let html = """
@@ -256,7 +312,7 @@ final class SearchHandler: NSObject, WKScriptMessageHandlerWithReply {
     func userContentController(_ uc: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
         guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == host,
               let b = message.body as? [String: Any], let path = b["path"] as? String, let body = b["body"] as? String,
-              path.hasPrefix("/youtubei/v1/search"), body.utf8.count < 20000,
+              path.hasPrefix("/youtubei/v1/search") || path.hasPrefix("/youtubei/v1/next"), body.utf8.count < 20000,
               let url = URL(string: "https://www.youtube.com" + path) else { replyHandler(nil, "refusé"); return }
         var req = URLRequest(url: url, timeoutInterval: 15)
         req.httpMethod = "POST"

@@ -8,19 +8,26 @@ export type Repeat = 'off' | 'all' | 'one';
 export type ThemePref = 'auto' | 'day' | 'night';
 export type View =
   | { name: 'home' } | { name: 'playlists' } | { name: 'playlist'; id: string } | { name: 'favorites' }
-  | { name: 'search'; q: string } | { name: 'player'; tab?: 'queue' | 'lyrics' } | { name: 'phone' } | { name: 'discover' };
+  | { name: 'search'; q: string } | { name: 'player'; tab?: 'queue' | 'lyrics' } | { name: 'phone' } | { name: 'discover' }
+  | { name: 'settings' } | { name: 'stats' } | { name: 'artist'; artist: string } | { name: 'car' };
+export type LogEntry = { i: string; t: number; s: number }; // morceau, début d'écoute, secondes écoutées
 
 export type State = {
   playlists: Playlist[];
   discover: Playlist[];            // classements YouTube (zone Découvrir)
   keepAwake: boolean;
   mine: Playlist[];
-  plays: Record<string, number>;   // playlist -> date de la dernière écoute                // playlists créées dans Écho
+  plays: Record<string, number>;   // playlist -> date de la dernière écoute
+  searches: string[];              // recherches récentes
+  log: LogEntry[];                 // journal d'écoute (stats)
+  radio: boolean;                  // fin de file : continuer avec des sons similaires
+  carAuto: boolean;                // mode voiture automatique en CarPlay
+  backupAt: number;                // date de la dernière sauvegarde                // playlists créées dans Écho
   web: Record<string, Track>;      // résultats de la recherche YouTube (non gardés)
   extra: Record<string, Track>;    // morceaux écoutés/aimés venant de Découvrir (gardés s'ils sortent du classement)              // garder l'écran allumé pendant la lecture
   links: string[];                 // identifiants de playlists suivies
   queue: string[]; index: number; base: string[];  // base = ordre d'origine (pour annuler l'aléatoire)
-  source: { kind: 'playlist' | 'favorites' | 'search' | 'track'; id?: string; title: string } | null;
+  source: { kind: 'playlist' | 'favorites' | 'search' | 'track' | 'radio' | 'artist'; id?: string; title: string } | null;
   shuffle: boolean; repeat: Repeat; playing: boolean; ready: boolean;
   favorites: string[];
   moodOverride: Record<string, Mood>;
@@ -35,7 +42,7 @@ export type State = {
 };
 
 const LS = 'echo:v1:';
-const persisted: (keyof State)[] = ['links', 'favorites', 'moodOverride', 'blocked', 'history', 'pasted', 'theme', 'keepAwake', 'extra', 'mine', 'plays', 'shuffle', 'repeat', 'queue', 'index', 'base', 'source'];
+const persisted: (keyof State)[] = ['links', 'favorites', 'moodOverride', 'blocked', 'history', 'pasted', 'theme', 'keepAwake', 'extra', 'mine', 'plays', 'searches', 'log', 'radio', 'carAuto', 'backupAt', 'shuffle', 'repeat', 'queue', 'index', 'base', 'source'];
 
 function load<T>(k: string, d: T): T {
   try { const v = localStorage.getItem(LS + k); return v ? (JSON.parse(v) as T) : d; } catch { return d; }
@@ -43,7 +50,7 @@ function load<T>(k: string, d: T): T {
 
 let state: State = {
   playlists: load('playlists', []),
-  discover: load('discover', []), keepAwake: load('keepAwake', false), extra: load('extra', {}), mine: load('mine', []), plays: load('plays', (() => { const src = load<State['source']>('source', null); return src?.kind === 'playlist' && src.id ? { [src.id]: 1 } : {}; })()), web: {},
+  discover: load('discover', []), keepAwake: load('keepAwake', false), extra: load('extra', {}), mine: load('mine', []), searches: load('searches', []), log: load('log', []), radio: load('radio', true), carAuto: load('carAuto', true), backupAt: load('backupAt', 0), plays: load('plays', (() => { const src = load<State['source']>('source', null); return src?.kind === 'playlist' && src.id ? { [src.id]: 1 } : {}; })()), web: {},
   links: load('links', []),
   queue: load('queue', []), index: load('index', 0), base: load('base', []),
   source: load('source', null),
@@ -111,7 +118,8 @@ export function toast(text: string) {
 }
 let back: View = { name: 'home' };  // page où revenir en réduisant le lecteur
 export function go(view: View) {
-  if (view.name === 'player' && state.view.name !== 'player') back = state.view;
+  const full = (v: View) => v.name === 'player' || v.name === 'car';
+  if (full(view) && !full(state.view)) back = state.view;
   setState({ view }); window.scrollTo({ top: 0 });
 }
-export function closePlayer() { go(back.name === 'player' ? { name: 'home' } : back); }
+export function closePlayer() { go(back.name === 'player' || back.name === 'car' ? { name: 'home' } : back); }

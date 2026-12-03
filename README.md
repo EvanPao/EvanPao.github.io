@@ -32,6 +32,13 @@
   - « Dans ton style » : les tendances qui ne sont pas encore dans tes playlists, dans les ambiances que tu écoutes le plus.
 - **Favoris :** le cœur ♡ sur chaque morceau, et une page Favoris.
 - **Recherche :** dans les apps iPhone et PC, dans tout YouTube (titre, artiste, album), en plus de tes playlists. Sur le site dans un navigateur, seulement dans tes playlists (le navigateur refuse la recherche YouTube).
+- **Réglages (roue dentée en haut) :** sauvegarde et restauration (fichier à garder dans Fichiers / iCloud Drive), synchronisation PC → iPhone par QR code (iPhone → PC par fichier), lecture continue (radio), mode voiture, stats.
+- **Radio / lecture continue :** à la fin de la file, Écho enchaîne sur des sons similaires (sélection « Mix » de YouTube). Aussi : ⋯ → « Radio à partir de ce son ».
+- **Page artiste :** touche le nom de l'artiste dans le lecteur, ou ⋯ → « Voir l'artiste ».
+- **Mode voiture :** gros boutons ; s'ouvre tout seul quand l'iPhone se connecte à CarPlay (app iPhone 1.5).
+- **Mes stats :** minutes d'écoute, artistes et sons les plus écoutés (7 jours, 30 jours, depuis le début).
+- **Nouveautés :** dans Découvrir, les sorties récentes de tes artistes les plus écoutés (apps).
+- **Recherches récentes**, « Tout ajouter à une playlist », « Copier dans mes playlists » (playlists YouTube), « Changer l'ordre » (playlists créées).
 - **Playlists créées dans Écho :** bouton ⋯ d'un morceau → « Ajouter à une playlist ». Renommer, supprimer, retirer un son depuis la page de la playlist. Elles sont gardées sur l'appareil (iPhone et PC séparés).
 - **Paroles :**
   - recherchées automatiquement sur **LRCLIB** (base libre et gratuite), synchronisées quand c'est possible ; touche une ligne pour y aller ;

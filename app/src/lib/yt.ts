@@ -42,3 +42,54 @@ export async function searchYouTube(q: string, token?: string | null): Promise<W
   }
   return { tracks, next: tokens[tokens.length - 1] || null };
 }
+
+// Radio : la sélection automatique de YouTube (« Mix ») à partir d'un morceau.
+export async function mixFor(id: string): Promise<Track[]> {
+  const b = bridge();
+  if (!b?.ytFetch) throw new Error('indisponible');
+  const raw = await b.ytFetch('/youtubei/v1/next?prettyPrint=false', JSON.stringify({ context: { client: CLIENT }, videoId: id, playlistId: 'RD' + id }));
+  const out: Track[] = []; const seen = new Set<string>();
+  const walk = (o: any) => {
+    if (!o || typeof o !== 'object') return;
+    if (Array.isArray(o)) { o.forEach(walk); return; }
+    const v = o.playlistPanelVideoRenderer;
+    if (v?.videoId && !seen.has(v.videoId)) {
+      seen.add(v.videoId);
+      const d = seconds(text(v.lengthText));
+      if (d >= 60 && d <= 20 * 60) out.push({ id: v.videoId, title: text(v.title), author: text(v.longBylineText || v.shortBylineText) });
+      return;
+    }
+    for (const k in o) walk(o[k]);
+  };
+  walk(JSON.parse(raw));
+  return out;
+}
+
+// Nouveautés : vidéos récentes d'un artiste (moins de ~2 mois), publiées par sa chaîne.
+export type Fresh = Track & { ago: string; days: number };
+export async function latestFrom(artist: string): Promise<Fresh[]> {
+  const b = bridge();
+  if (!b?.ytFetch) throw new Error('indisponible');
+  const raw = await b.ytFetch('/youtubei/v1/search?prettyPrint=false', JSON.stringify({ context: { client: CLIENT }, query: artist, params: 'CAI=' }));
+  const vids: any[] = []; collect(JSON.parse(raw), vids, []);
+  const key = slim(artist);
+  const out: Fresh[] = [];
+  for (const v of vids) {
+    const ago = text(v.publishedTimeText); const days = agoDays(ago);
+    const author = text(v.ownerText || v.longBylineText);
+    const d = seconds(text(v.lengthText));
+    if (!v.videoId || days > 62 || d < 60 || d > 15 * 60) continue;
+    const who = slim(author);
+    if (!who || !(who.includes(key) || key.includes(who))) continue;
+    out.push({ id: v.videoId, title: text(v.title), author, ago, days });
+  }
+  return out;
+}
+const slim = (s: string) => fold(s).replace(/vevo|officiel(le)?|official|topic/g, '').replace(/[^a-z0-9]/g, '');
+const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+function agoDays(s: string): number {
+  const m = fold(s).match(/(\d+)\s*(seconde|minute|heure|jour|semaine|mois|an)/);
+  if (!m) return 999;
+  const n = +m[1]; const u = m[2];
+  return u === 'seconde' || u === 'minute' || u === 'heure' ? 0 : u === 'jour' ? n : u === 'semaine' ? n * 7 : u === 'mois' ? n * 30 : n * 365;
+}
