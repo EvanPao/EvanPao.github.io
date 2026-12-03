@@ -1,0 +1,175 @@
+import { useEffect, useState, type CSSProperties } from 'react';
+import { Icon, type IconName } from './components/Icons';
+import { PlayerHost, PlayerSlot } from './components/PlayerHost';
+import { Controls, MoodChip, NowInfo, Progress, ThemeToggle, Thumb, Vinyl, Wordmark } from './components/ui';
+import { Favorites, Home, PhoneView, PlayerView, PlaylistView, Playlists, Search } from './views';
+import { ScanCard, requestScan } from './scan';
+import { getState, go, moodOf, setState, trackById, useStore, type Playlist } from './lib/store';
+import { MOODS } from './lib/moods';
+import { thumbColor } from './lib/color';
+import { channelName } from './lib/clean';
+import { next, prev, seek, toggle } from './lib/player';
+import { getTime } from './lib/store';
+
+function useWide() {
+  const q = '(min-width: 1000px)';
+  const [w, setW] = useState(() => matchMedia(q).matches);
+  useEffect(() => { const m = matchMedia(q); const f = () => setW(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
+  return w;
+}
+function useNight() {
+  const pref = useStore((s) => s.theme);
+  const [sys, setSys] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
+  useEffect(() => { const m = matchMedia('(prefers-color-scheme: dark)'); const f = () => setSys(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
+  return pref === 'night' || (pref === 'auto' && sys);
+}
+
+// Démarrage : playlists fournies avec l'app (public/playlists.json) + mise à jour si besoin
+async function boot() {
+  try {
+    const r = await fetch('/playlists.json', { cache: 'no-cache' });
+    const bundled: Playlist[] = r.ok ? await r.json() : [];
+    const s = getState();
+    const links = s.links.length ? s.links : bundled.map((p) => p.id);
+    const merged = links.map((id) => {
+      const a = s.playlists.find((p) => p.id === id), b = bundled.find((p) => p.id === id);
+      if (a && b) return (a.scannedAt || '') >= (b.scannedAt || '') ? a : b;
+      return a || b;
+    }).filter(Boolean) as Playlist[];
+    setState({ links, playlists: merged });
+    const stale = links.filter((id) => { const p = merged.find((x) => x.id === id); return !p || !p.scannedAt || Date.now() - Date.parse(p.scannedAt) > 20 * 3600e3; });
+    if (stale.length) setTimeout(() => stale.forEach((id) => requestScan(id)), 2500);
+  } catch { /* hors ligne */ }
+}
+
+const NAV: { v: 'home' | 'playlists' | 'favorites' | 'search' | 'phone'; l: string; i: IconName }[] = [
+  { v: 'home', l: 'Accueil', i: 'home' }, { v: 'search', l: 'Recherche', i: 'search' }, { v: 'playlists', l: 'Playlists', i: 'disc' },
+  { v: 'favorites', l: 'Favoris', i: 'heart' }, { v: 'phone', l: 'Téléphone', i: 'phone' }];
+
+function TopNav({ wide }: { wide: boolean }) {
+  const view = useStore((s) => s.view);
+  const q = view.name === 'search' ? view.q : '';
+  return <header className="topnav">
+    <Wordmark size={wide ? 30 : 27} />
+    {wide && <nav className="links">{NAV.filter((n) => n.v !== 'search').map((n) =>
+      <button key={n.v} className={view.name === n.v || (n.v === 'playlists' && view.name === 'playlist') ? 'on' : ''} onClick={() => go({ name: n.v } as never)}>{n.v === 'phone' ? 'Sur mon téléphone' : n.l}</button>)}</nav>}
+    {wide ? <div className="search glass">
+      <Icon n="search" size={20} />
+      <input value={q} onFocus={() => view.name !== 'search' && setState({ view: { name: 'search', q: '' } })} onChange={(e) => setState({ view: { name: 'search', q: e.target.value } })} placeholder="Chercher dans mes playlists" aria-label="Chercher dans mes playlists" />
+    </div> : <span style={{ flex: 1 }} />}
+    <ThemeToggle />
+  </header>;
+}
+
+function Platine() {
+  const id = useStore((s) => s.queue[s.index]); const source = useStore((s) => s.source);
+  const override = useStore((s) => (id ? s.moodOverride[id] : undefined));
+  return <aside className="platine glass">
+    <div className="pl-top"><span className="kicker">Sur la platine{source ? ` · ${source.title}` : ''}</span>{id && <MoodChip mood={moodOf(id)} auto={!override} onClick={() => go({ name: 'player' })} />}</div>
+    <div className="deck"><div className="deck-vinyl"><Vinyl size={0} /></div><PlayerSlot /></div>
+    <NowInfo />
+    <Progress />
+    <Controls />
+    <div className="row center" style={{ marginTop: 14 }}>
+      <button className="btn ghost sm" onClick={() => go({ name: 'player', tab: 'lyrics' })}><Icon n="mic" size={17} />Paroles</button>
+      <button className="btn ghost sm" onClick={() => go({ name: 'player', tab: 'queue' })}><Icon n="queue" size={17} />File d’attente</button>
+    </div>
+  </aside>;
+}
+
+function Dock() {
+  const id = useStore((s) => s.queue[s.index]); const playing = useStore((s) => s.playing);
+  const t = id ? trackById(id) : undefined;
+  return <div className="dock glass">
+    {id && <PlayerSlot />}
+    <div className="dock-row">
+      <button className="dock-info" onClick={() => go({ name: 'player' })} aria-label="Ouvrir le lecteur">
+        {id ? <Thumb id={id} w={52} radius={8} /> : <div className="thumb ph" style={{ width: 52 }} />}
+        <span className="tt"><b>{t?.title ?? 'Rien en lecture'}</b><small>{t ? channelName(t.author) : 'Choisis une playlist'}</small></span>
+      </button>
+      <button className="iconbtn" onClick={toggle} aria-label={playing ? 'Pause' : 'Lecture'}><Icon n={playing ? 'pause' : 'play'} /></button>
+      <button className="iconbtn" onClick={() => next()} aria-label="Suivant"><Icon n="next" /></button>
+    </div>
+    <Progress compact />
+  </div>;
+}
+
+function BottomNav() {
+  const view = useStore((s) => s.view);
+  return <nav className="bottomnav">{NAV.map((n) => <button key={n.v} className={view.name === n.v || (n.v === 'playlists' && view.name === 'playlist') ? 'on' : ''}
+    onClick={() => go(n.v === 'search' ? { name: 'search', q: '' } : ({ name: n.v } as never))}><Icon n={n.i} />{n.l}</button>)}</nav>;
+}
+
+function Toast() {
+  const t = useStore((s) => s.toast);
+  return <div className={'toast' + (t ? ' show' : '')} role="status">{t?.text}</div>;
+}
+
+export default function App() {
+  const wide = useWide(); const night = useNight();
+  const view = useStore((s) => s.view);
+  const id = useStore((s) => s.queue[s.index]);
+  useStore((s) => s.moodOverride); // re-rendu quand une ambiance change
+  const [tc, setTc] = useState<string | null>(null);
+  const m = id ? moodOf(id) : view.name === 'playlist' ? undefined : 'pop';
+  useEffect(() => { boot(); }, []);
+  useEffect(() => {
+    const el = document.querySelector('.bottom') as HTMLElement | null;
+    if (!el) return;
+    const ro = new ResizeObserver(() => document.querySelector<HTMLElement>('.app')?.style.setProperty('--dock-h', el.offsetHeight + 'px'));
+    ro.observe(el); return () => ro.disconnect();
+  }, [wide, view.name]);
+  useEffect(() => { if (id) thumbColor(id).then(setTc); }, [id]);
+  useEffect(() => {
+    const t = id ? trackById(id) : undefined;
+    document.title = t ? `${t.title} · Écho` : 'Écho';
+    if ('mediaSession' in navigator && t) {
+      navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: channelName(t.author), artwork: [{ src: `https://i.ytimg.com/vi/${t.id}/mqdefault.jpg`, sizes: '320x180', type: 'image/jpeg' }] });
+      navigator.mediaSession.setActionHandler('nexttrack', () => next()); navigator.mediaSession.setActionHandler('previoustrack', prev);
+      navigator.mediaSession.setActionHandler('play', toggle); navigator.mediaSession.setActionHandler('pause', toggle);
+    }
+  }, [id]);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement).tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.code === 'Space') { e.preventDefault(); toggle(); }
+      else if (e.key === 'ArrowRight' && (e.ctrlKey || e.metaKey)) next();
+      else if (e.key === 'ArrowLeft' && (e.ctrlKey || e.metaKey)) prev();
+      else if (e.key === 'ArrowRight') seek(getTime().t + 5);
+      else if (e.key === 'ArrowLeft') seek(Math.max(0, getTime().t - 5));
+    };
+    addEventListener('keydown', k);
+    const media = (window as unknown as { echo?: { onMedia: (f: (a: string) => void) => void } }).echo;
+    media?.onMedia((a) => (a === 'toggle' ? toggle() : a === 'next' ? next() : prev()));
+    return () => removeEventListener('keydown', k);
+  }, []);
+  const mood = MOODS[m || 'pop'];
+  const style = { '--a': mood.a, '--b': mood.b, '--tc': tc || mood.b } as CSSProperties;
+  useEffect(() => {
+    document.documentElement.style.background = night ? '#0b0a0e' : '#f8f6f3';
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', night ? '#0b0a0e' : '#f8f6f3');
+  }, [night]);
+  const isPlayer = view.name === 'player';
+  let main;
+  switch (view.name) {
+    case 'home': main = <Home />; break;
+    case 'playlists': main = <Playlists />; break;
+    case 'playlist': main = <PlaylistView id={view.id} />; break;
+    case 'favorites': main = <Favorites />; break;
+    case 'search': main = <Search q={view.q} />; break;
+    case 'phone': main = <PhoneView />; break;
+    case 'player': main = <PlayerView tab={view.tab ?? (wide ? 'queue' : undefined)} wide={wide} />; break;
+  }
+  return <div className={`app ${night ? 'night' : 'day'} ${wide ? 'wide' : 'narrow'} ${isPlayer ? 'is-player' : ''}`} style={style}>
+    <div className="mesh" /><div className="grain" />
+    <div className="layer">
+      {!(isPlayer && !wide) && <TopNav wide={wide} />}
+      {wide && !isPlayer ? <div className="shell"><main>{main}</main><Platine /></div> : <main className="solo">{main}</main>}
+      {!wide && !isPlayer && <div className="bottom"><Dock /><BottomNav /></div>}
+    </div>
+    <PlayerHost />
+    <ScanCard />
+    <Toast />
+  </div>;
+}

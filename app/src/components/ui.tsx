@@ -1,0 +1,135 @@
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Icon } from './Icons';
+import { getState, go, isBlocked, moodOf, setState, toast, trackById, useStore, useTime, type Track } from '../lib/store';
+import { MOODS, MOOD_KEYS, type Mood } from '../lib/moods';
+import { channelName, fmtTime, thumb } from '../lib/clean';
+import { addToQueue, cycleRepeat, next, playNext, prev, seek, toggle, toggleFavorite, toggleShuffle } from '../lib/player';
+
+export const moodVars = (m: Mood) => ({ '--a': MOODS[m].a, '--b': MOODS[m].b }) as CSSProperties;
+
+export function Wordmark({ size = 30 }: { size?: number }) {
+  return <button className="wordmark" style={{ fontSize: size }} onClick={() => go({ name: 'home' })} aria-label="Accueil Écho">écho<span className="dot" /></button>;
+}
+
+export function Vinyl({ size, spin = true, style }: { size: number; spin?: boolean; style?: CSSProperties }) {
+  const playing = useStore((s) => s.playing);
+  return <div className={'vinyl' + (spin ? ' spin' : '') + (spin && !playing ? ' paused' : '')} style={{ ...(size ? { width: size, height: size } : {}), ...style }} aria-hidden="true" />;
+}
+
+export function Thumb({ id, w, q = 'mqdefault', radius }: { id: string; w?: number | string; q?: 'mqdefault' | 'hqdefault'; radius?: number }) {
+  const [src, setSrc] = useState(thumb(id, q));
+  useEffect(() => setSrc(thumb(id, q)), [id, q]);
+  return <div className="thumb" style={{ width: w, borderRadius: radius }}>
+    <img src={src} alt="" loading="lazy" onError={() => q !== 'mqdefault' && setSrc(thumb(id, 'mqdefault'))} />
+  </div>;
+}
+
+export function MoodChip({ mood, auto, onClick }: { mood: Mood; auto?: boolean; onClick?: () => void }) {
+  return <button className="chip" style={moodVars(mood)} onClick={onClick}>{auto ? 'Ambiance auto · ' : ''}{MOODS[mood].name}</button>;
+}
+
+export function ThemeToggle() {
+  const t = useStore((s) => s.theme);
+  const opts: { k: 'day' | 'auto' | 'night'; n: 'sun' | 'auto' | 'moon'; l: string }[] = [
+    { k: 'day', n: 'sun', l: 'Mode jour' }, { k: 'auto', n: 'auto', l: 'Automatique (comme l’appareil)' }, { k: 'night', n: 'moon', l: 'Mode nuit' }];
+  return <div className="toggle" role="group" aria-label="Thème">
+    {opts.map((o) => <button key={o.k} className={t === o.k ? 'on' : ''} title={o.l} aria-label={o.l} aria-pressed={t === o.k} onClick={() => setState({ theme: o.k })}><Icon n={o.n} size={18} /></button>)}
+  </div>;
+}
+
+export function Progress({ compact }: { compact?: boolean }) {
+  const { t, d } = useTime();
+  const [drag, setDrag] = useState<number | null>(null);
+  const pct = d ? ((drag ?? t) / d) * 100 : 0;
+  return <div className={'progress' + (compact ? ' compact' : '')}>
+    <input type="range" min={0} max={d || 1} step={0.5} value={drag ?? t} aria-label="Position dans le morceau"
+      onChange={(e) => setDrag(+e.target.value)} onPointerUp={() => { if (drag !== null) seek(drag); setDrag(null); }}
+      onKeyUp={() => { if (drag !== null) seek(drag); setDrag(null); }} style={{ '--p': pct + '%' } as CSSProperties} />
+    {!compact && <div className="times"><span>{fmtTime(drag ?? t)}</span><span>{fmtTime(d)}</span></div>}
+  </div>;
+}
+
+export function Controls({ size = 'l' }: { size?: 'l' | 's' }) {
+  const playing = useStore((s) => s.playing), shuffle = useStore((s) => s.shuffle), repeat = useStore((s) => s.repeat);
+  return <div className={'controls ' + size}>
+    <button className={'iconbtn' + (shuffle ? ' on' : '')} onClick={toggleShuffle} aria-pressed={shuffle} title="Aléatoire" aria-label="Aléatoire"><Icon n="shuffle" /></button>
+    <button className="iconbtn" onClick={prev} title="Précédent" aria-label="Précédent"><Icon n="prev" /></button>
+    <button className="play" onClick={toggle} title={playing ? 'Pause' : 'Lecture'} aria-label={playing ? 'Pause' : 'Lecture'}><Icon n={playing ? 'pause' : 'play'} size={size === 'l' ? 28 : 22} /></button>
+    <button className="iconbtn" onClick={() => next()} title="Suivant" aria-label="Suivant"><Icon n="next" /></button>
+    <button className={'iconbtn rep' + (repeat !== 'off' ? ' on' : '')} onClick={cycleRepeat} title={repeat === 'one' ? 'Répéter ce morceau' : repeat === 'all' ? 'Répéter la liste' : 'Pas de répétition'} aria-label="Répétition">
+      <Icon n="repeat" />{repeat === 'one' && <span className="one">1</span>}</button>
+  </div>;
+}
+
+export function FavButton({ id }: { id: string }) {
+  const fav = useStore((s) => s.favorites.includes(id));
+  return <button className={'iconbtn fav' + (fav ? ' on' : '')} onClick={() => { toggleFavorite(id); toast(fav ? 'Retiré des favoris.' : 'Ajouté aux favoris.'); }} aria-pressed={fav} aria-label={fav ? 'Retirer des favoris' : 'Ajouter aux favoris'} title="Favori"><Icon n={fav ? 'heart' : 'heartO'} /></button>;
+}
+
+export function Viz({ bars = 28, height = 34 }: { bars?: number; height?: number }) {
+  const playing = useStore((s) => s.playing);
+  return <div className={'viz' + (playing ? ' on' : '')} style={{ height }} aria-hidden="true">
+    {Array.from({ length: bars }, (_, i) => <i key={i} style={{ animationDelay: `${-((i * 0.37) % 1.3).toFixed(2)}s`, animationDuration: `${0.9 + ((i * 7) % 5) / 10}s` }} />)}
+  </div>;
+}
+
+export function MoodPicker({ id, onDone }: { id: string; onDone: () => void }) {
+  const cur = useStore((s) => s.moodOverride[id]);
+  return <div className="moodpick">
+    {MOOD_KEYS.map((m) => <button key={m} className={'chip' + (cur === m ? ' sel' : '')} style={moodVars(m)} onClick={() => { setState((s) => ({ moodOverride: { ...s.moodOverride, [id]: m } })); onDone(); }}>{MOODS[m].name}</button>)}
+    {cur && <button className="chip plain" onClick={() => { setState((s) => { const o = { ...s.moodOverride }; delete o[id]; return { moodOverride: o }; }); onDone(); }}>Automatique</button>}
+  </div>;
+}
+
+function Menu({ t, onClose }: { t: Track; onClose: () => void }) {
+  const [moods, setMoods] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const h = (e: Event) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
+    setTimeout(() => document.addEventListener('pointerdown', h)); return () => document.removeEventListener('pointerdown', h);
+  }, [onClose]);
+  return <div className="menu glass" ref={ref} role="menu">
+    {moods ? <MoodPicker id={t.id} onDone={onClose} /> : <>
+      <button role="menuitem" onClick={() => { playNext(t.id); onClose(); }}><Icon n="play" size={18} />Lire ensuite</button>
+      <button role="menuitem" onClick={() => { addToQueue(t.id); onClose(); }}><Icon n="queue" size={18} />Ajouter à la file</button>
+      <button role="menuitem" onClick={() => { toggleFavorite(t.id); onClose(); }}><Icon n="heartO" size={18} />{getState().favorites.includes(t.id) ? 'Retirer des favoris' : 'Ajouter aux favoris'}</button>
+      <button role="menuitem" onClick={() => setMoods(true)}><span className="mdot" style={moodVars(moodOf(t.id))} />Changer l’ambiance</button>
+      <a role="menuitem" href={`https://www.youtube.com/watch?v=${t.id}`} target="_blank" rel="noreferrer"><Icon n="ext" size={18} />Ouvrir sur YouTube</a>
+    </>}
+  </div>;
+}
+
+export function TrackRow({ id, num, onPlay, current, extra }: { id: string; num?: string | number; onPlay: () => void; current?: boolean; extra?: React.ReactNode }) {
+  const t = trackById(id) || { id, title: 'Vidéo', author: '' };
+  const blocked = useStore((s) => isBlocked(id, s));
+  const playing = useStore((s) => s.playing);
+  const [menu, setMenu] = useState(false);
+  const m = moodOf(id);
+  return <div className={'track' + (current ? ' cur' : '') + (blocked ? ' blocked' : '')} style={moodVars(m)}>
+    <button className="track-main" onClick={onPlay} title={blocked ? 'Refusé hors YouTube la dernière fois : clique pour réessayer' : 'Lire'}>
+      {num !== undefined && <span className="num">{current && playing ? <span className="eq"><i /><i /><i /></span> : num}</span>}
+      <Thumb id={id} w={68} />
+      <span className="tt"><b>{t.title}</b><small>{channelName(t.author)}{blocked ? ' · lisible seulement sur YouTube' : ''}</small></span>
+    </button>
+    {extra}
+    <span className="mdot" style={moodVars(m)} title={MOODS[m].name} />
+    <div className="menu-wrap">
+      <button className="iconbtn sm" onClick={() => setMenu(!menu)} aria-label="Plus d’options" aria-expanded={menu}><Icon n="more" size={20} /></button>
+      {menu && <Menu t={t} onClose={() => setMenu(false)} />}
+    </div>
+  </div>;
+}
+
+export function Empty({ title, children }: { title: string; children?: React.ReactNode }) {
+  return <div className="empty"><div className="serif" style={{ fontSize: 30 }}>{title}</div><div className="soft">{children}</div></div>;
+}
+
+export function NowInfo({ big }: { big?: boolean }) {
+  const id = useStore((s) => s.queue[s.index]);
+  const t = id ? trackById(id) : undefined;
+  if (!t) return <div className="nowinfo"><div className={'np-title serif' + (big ? ' big' : '')}>Rien en lecture</div><div className="soft">Choisis une playlist pour commencer.</div></div>;
+  return <div className="nowinfo">
+    <div className={'np-title serif' + (big ? ' big' : '') + (t.title.length > 42 ? ' long' : '')}>{t.title}</div>
+    <div className="np-sub"><span className="soft">{channelName(t.author)}</span><FavButton id={t.id} /></div>
+  </div>;
+}

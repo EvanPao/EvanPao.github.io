@@ -1,0 +1,70 @@
+{
+  "name": "echo",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc -b && vite build",
+    "lint": "oxlint",
+    "preview": "vite preview",
+    "start": "npm run build && node server/server.cjs",
+    "desktop": "npm run build && electron .",
+    "scan": "node scripts/scan-playlists.cjs",
+    "dist:win": "npm run build && electron-builder --win portable zip --x64",
+    "dist:mac": "npm run build && electron-builder --mac zip --universal",
+    "dist:linux": "npm run build && electron-builder --linux AppImage --x64"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "electron": "^45.6.0",
+    "electron-builder": "^26.18.0",
+    "oxlint": "^1.94.0",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0",
+    "@fontsource-variable/geist": "^5.3.0",
+    "@fontsource/instrument-serif": "^5.3.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "description": "Écho — lecteur de musique perso pour tes playlists YouTube",
+  "author": "Écho",
+  "main": "electron/main.cjs",
+  "build": {
+    "appId": "app.echo.player",
+    "productName": "Echo",
+    "artifactName": "Echo-${version}-${os}-${arch}.${ext}",
+    "files": [
+      "dist/**",
+      "electron/**",
+      "server/**",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "win": {
+      "icon": "build/icon.png",
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "Echo-${version}-Windows-portable.exe"
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.music",
+      "identity": null
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "Audio"
+    }
+  },
+  "dependencies": {}
+}

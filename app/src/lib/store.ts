@@ -1,0 +1,99 @@
+import { useSyncExternalStore } from 'react';
+import { guessMood, dominantMood, type Mood } from './moods';
+import { channelName } from './clean';
+
+export type Track = { id: string; title: string; author: string; unavailable?: boolean };
+export type Playlist = { id: string; title: string; author?: string; seed?: string | null; tracks: Track[]; scannedAt?: string; error?: string };
+export type Repeat = 'off' | 'all' | 'one';
+export type ThemePref = 'auto' | 'day' | 'night';
+export type View =
+  | { name: 'home' } | { name: 'playlists' } | { name: 'playlist'; id: string } | { name: 'favorites' }
+  | { name: 'search'; q: string } | { name: 'player'; tab?: 'queue' | 'lyrics' } | { name: 'phone' };
+
+export type State = {
+  playlists: Playlist[];
+  links: string[];                 // identifiants de playlists suivies
+  queue: string[]; index: number; base: string[];  // base = ordre d'origine (pour annuler l'aléatoire)
+  source: { kind: 'playlist' | 'favorites' | 'search' | 'track'; id?: string; title: string } | null;
+  shuffle: boolean; repeat: Repeat; playing: boolean; ready: boolean;
+  favorites: string[];
+  moodOverride: Record<string, Mood>;
+  blocked: Record<string, number>; // vidéos refusées hors YouTube -> date du refus (oublié après 3 jours)
+  history: string[];
+  pasted: Record<string, string>;  // paroles collées à la main
+  theme: ThemePref;
+  view: View;
+  toast: { text: string; at: number } | null;
+  scanning: { id: string; title: string } | null;
+  thumbColor: string | null;
+};
+
+const LS = 'echo:v1:';
+const persisted: (keyof State)[] = ['links', 'favorites', 'moodOverride', 'blocked', 'history', 'pasted', 'theme', 'shuffle', 'repeat', 'queue', 'index', 'base', 'source'];
+
+function load<T>(k: string, d: T): T {
+  try { const v = localStorage.getItem(LS + k); return v ? (JSON.parse(v) as T) : d; } catch { return d; }
+}
+
+let state: State = {
+  playlists: load('playlists', []),
+  links: load('links', []),
+  queue: load('queue', []), index: load('index', 0), base: load('base', []),
+  source: load('source', null),
+  shuffle: load('shuffle', false), repeat: load('repeat', 'all' as Repeat), playing: false, ready: false,
+  favorites: load('favorites', []), moodOverride: load('moodOverride', {}), blocked: (() => { const b = load<Record<string, number> | string[]>('blocked', {}); return Array.isArray(b) ? {} : b; })(),
+  history: load('history', []), pasted: load('pasted', {}), theme: load('theme', 'auto' as ThemePref),
+  view: { name: 'home' }, toast: null, scanning: null, thumbColor: null,
+};
+
+const subs = new Set<() => void>();
+export const getState = () => state;
+export function setState(patch: Partial<State> | ((s: State) => Partial<State>)) {
+  const p = typeof patch === 'function' ? patch(state) : patch;
+  state = { ...state, ...p };
+  for (const k of Object.keys(p) as (keyof State)[]) {
+    if (persisted.includes(k)) try { localStorage.setItem(LS + k, JSON.stringify(state[k])); } catch { /* stockage indisponible */ }
+    if (k === 'playlists') try { localStorage.setItem(LS + 'playlists', JSON.stringify(state.playlists)); } catch { /* trop gros */ }
+  }
+  subs.forEach((f) => f());
+}
+export function useStore<T>(sel: (s: State) => T): T {
+  return useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => sel(state));
+}
+
+// Temps de lecture : magasin séparé (mis à jour 4 fois par seconde)
+let time = { t: 0, d: 0 };
+const tsubs = new Set<() => void>();
+export function setTime(t: number, d: number) { time = { t, d }; tsubs.forEach((f) => f()); }
+export function useTime() { return useSyncExternalStore((f) => { tsubs.add(f); return () => tsubs.delete(f); }, () => time); }
+export const getTime = () => time;
+
+// ---------- Sélecteurs ----------
+const trackIndex = new Map<string, Track>();
+let indexedFor: Playlist[] | null = null;
+export function trackById(id: string): Track | undefined {
+  if (indexedFor !== state.playlists) {
+    trackIndex.clear();
+    for (const p of state.playlists) for (const t of p.tracks) if (!trackIndex.has(t.id)) trackIndex.set(t.id, t);
+    indexedFor = state.playlists;
+  }
+  return trackIndex.get(id);
+}
+export function moodOf(id: string | undefined): Mood {
+  if (!id) return 'pop';
+  if (state.moodOverride[id]) return state.moodOverride[id];
+  const t = trackById(id);
+  return t ? guessMood(t.title, t.author) : 'pop';
+}
+export function playlistMood(p: Playlist): Mood {
+  return state.moodOverride['pl:' + p.id] || dominantMood(p.tracks.slice(0, 60).map((t) => moodOf(t.id)));
+}
+export const isBlocked = (id: string, s: State = state) => { const t = s.blocked[id]; return !!t && Date.now() - t < 3 * 86400e3; };
+export const currentId = (s: State = state) => s.queue[s.index];
+export const artistOf = (t: Track) => channelName(t.author);
+
+export function toast(text: string) {
+  setState({ toast: { text, at: Date.now() } });
+  setTimeout(() => { if (state.toast && Date.now() - state.toast.at >= 3900) setState({ toast: null }); }, 4000);
+}
+export function go(view: View) { setState({ view }); window.scrollTo({ top: 0 }); }

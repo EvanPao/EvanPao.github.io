@@ -1,0 +1,74 @@
+# Écho
+
+Écho est ton lecteur de musique perso. Il joue tes playlists YouTube avec le **lecteur YouTube officiel**. Il ne demande ni clé API ni connexion Google, ne télécharge rien et n'extrait pas l'audio.
+
+## Où l'utiliser
+
+| Appareil | Comment |
+|---|---|
+| **iPhone** | Ouvre l'adresse de ton app (`https://evanpao.github.io`) dans **Safari**, puis Partager → **« Sur l'écran d'accueil »**. Écho s'ouvre ensuite comme une vraie app, sans le PC. |
+| **PC Windows** | Double-clique sur `Echo-1.0.0-Windows-portable.exe` (rien à installer). La première fois, Windows peut afficher « Windows a protégé votre ordinateur » : clique sur **Informations complémentaires → Exécuter quand même** (l'app n'est pas signée, c'est normal pour une app perso). |
+| **N'importe quel navigateur** | La même adresse `https://evanpao.github.io` fonctionne aussi sur un ordinateur. |
+
+**Code d'accès :** la version en ligne demande un code à 4 chiffres, une seule fois par appareil. L'app PC ne le demande pas.
+
+## Fonctions
+
+- **Lecteur :** lecture / pause, suivant, précédent, aléatoire, répétition (liste ou morceau), barre de progression.
+  - Raccourcis clavier : `Espace` lecture/pause, `←` `→` reculer/avancer de 5 s, `Ctrl` + `←` `→` morceau précédent/suivant.
+  - Sur PC, les touches multimédia du clavier fonctionnent aussi.
+- **File d'attente :**
+  - « Lire ensuite », « Ajouter à la file », retirer un morceau ;
+  - réordonner par glisser-déposer (sur PC) ;
+  - revoir les morceaux déjà écoutés.
+- **Mes playlists :**
+  - ajouter une playlist en collant son lien ;
+  - « Actualiser » pour relire les playlists depuis YouTube.
+- **Favoris :** le cœur ♡ sur chaque morceau, et une page Favoris.
+- **Recherche :** dans tes playlists, par titre, artiste ou ambiance (« rap », « jazz »…).
+- **Paroles :**
+  - recherchées automatiquement sur **LRCLIB** (base libre et gratuite), synchronisées quand c'est possible ; touche une ligne pour y aller ;
+  - sinon, tu peux les coller toi-même : elles sont gardées.
+- **Ambiances :**
+  - les couleurs suivent le style du morceau en cours (Rock, Rap, Soul / R&B, Pop, Électro, Chill, Chanson, Latino) et la couleur de sa miniature ;
+  - pour changer l'ambiance d'un morceau : menu « ⋯ » → Changer l'ambiance ;
+  - pour une playlist : touche sa pastille d'ambiance.
+- **Mode jour / nuit / automatique :** les 3 boutons en haut à droite.
+- **Visualiseur :** le disque tourne et les barres bougent pendant la lecture.
+
+## Limites connues (dues à YouTube et aux téléphones)
+
+- **Écran verrouillé / app en arrière-plan :**
+  - sur iPhone, la musique s'arrête quand tu verrouilles l'écran ou quittes l'app ;
+  - c'est une règle d'iOS pour les lecteurs vidéo intégrés, aucune app web ne peut la contourner sans enfreindre les règles de YouTube.
+- **Lecture automatique :** sur iPhone, le premier morceau se lance d'un appui sur ▶ ; ensuite, les morceaux s'enchaînent seuls.
+- **Pubs :** le lecteur YouTube peut afficher les publicités prévues par YouTube. Écho ne les bloque pas.
+- **Morceaux refusés :** certains clips (souvent les chaînes VEVO ou de labels) interdisent la lecture hors de YouTube.
+  - Écho passe alors automatiquement au suivant et marque le morceau « lisible seulement sur YouTube » ;
+  - ce refus est oublié au bout de 3 jours, et un clic direct sur le morceau retente toujours sa lecture.
+- **Lecteur toujours visible :** le lecteur YouTube reste visible à l'écran (au moins 200 px de haut), comme l'exigent les règles de YouTube.
+- **Visualiseur décoratif :** l'app n'a pas accès au son du lecteur YouTube.
+- **Données par appareil :** favoris, historique et réglages sont enregistrés sur chaque appareil séparément ; ils ne se synchronisent pas entre le PC et l'iPhone.
+- **Site public :**
+  - le site GitHub gratuit est accessible à qui connaît l'adresse (il n'est pas référencé par les moteurs de recherche) ;
+  - le code à 4 chiffres arrête les curieux, mais ce n'est pas une sécurité forte ;
+  - tes favoris et réglages restent, eux, sur tes appareils.
+
+## Pour le développeur
+
+Projet React + Vite + TypeScript (PWA), avec un emballage Electron pour le PC.
+
+```bash
+npm install
+npm run dev          # développement
+npm run build        # version web dans dist/
+npm start            # sert dist/ sur le réseau local (port 4321)
+npm run desktop      # lance l'app PC (Electron)
+npm run dist:win     # fabrique l'exe Windows dans release/
+npm run scan         # relit les playlists de playlists.links.json -> public/playlists.json
+node scripts/set-pin.cjs 1234   # change le code d'accès
+```
+
+- `playlists.links.json` contient les liens de tes playlists.
+- `public/playlists.json` est le cache des morceaux (titres via oEmbed, liste via le lecteur officiel).
+- `src/lib/moods.ts` associe les artistes aux ambiances.

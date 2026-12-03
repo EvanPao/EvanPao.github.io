@@ -1,0 +1,194 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Icon } from './components/Icons';
+import { Controls, Empty, MoodChip, MoodPicker, NowInfo, Progress, Thumb, TrackRow, Viz, Vinyl, moodVars } from './components/ui';
+import { LyricsPanel, QueuePanel, Tabs } from './components/Panels';
+import { PlayerSlot } from './components/PlayerHost';
+import { getState, go, isBlocked, moodOf, playlistMood, setState, toast, useStore, type Playlist } from './lib/store';
+import { MOODS, dominantMood } from './lib/moods';
+import { fold } from './lib/clean';
+import { addLink, playList, removeLink } from './lib/player';
+import { requestScan } from './scan';
+
+function greeting() {
+  const h = new Date().getHours();
+  return h < 5 ? 'Bonne nuit' : h < 12 ? 'Bonjour' : h < 18 ? 'Bon après-midi' : 'Bonsoir';
+}
+function moment() { const h = new Date().getHours(); return h < 5 || h >= 18 ? 'Ce soir' : h < 12 ? 'Ce matin' : 'Cet après-midi'; }
+const dateLabel = () => new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, (c) => c.toUpperCase()) + ' · ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+const coverOf = (p: Playlist) => (p.tracks.find((t) => !isBlocked(t.id) && !t.unavailable) || p.tracks[0])?.id;
+
+function PlaylistCard({ p, w }: { p: Playlist; w?: number }) {
+  const m = playlistMood(p); const cover = coverOf(p);
+  return <button className="pl" style={{ ...moodVars(m), width: w }} onClick={() => go({ name: 'playlist', id: p.id })}>
+    <div className="pl-zone"><Vinyl size={0} spin={false} />{cover ? <Thumb id={cover} /> : <div className="thumb ph" />}</div>
+    <b className="serif">{p.title}</b>
+    <small>{p.error === 'private' ? 'Privée ou introuvable' : `${p.tracks.length} titres`} · <span className="mdot" /> {MOODS[m].name}</small>
+  </button>;
+}
+
+export function Home() {
+  const playlists = useStore((s) => s.playlists);
+  const history = useStore((s) => s.history);
+  const curId = useStore((s) => s.queue[s.index]);
+  const mood = curId ? moodOf(curId) : dominantMood(history.slice(0, 10).map((h) => moodOf(h)));
+  return <div className="view home">
+    <div className="kicker">{dateLabel()}</div>
+    <h1 className="hello serif">{greeting()}.<br />{moment()}, ça sonne <i className="accent">{MOODS[mood].word}</i>.</h1>
+    <div className="sec-head"><h2>Mes playlists</h2><button className="linkbtn" onClick={() => go({ name: 'playlists' })}>Gérer</button></div>
+    {playlists.length ? <div className="pl-row">{playlists.map((p) => <PlaylistCard key={p.id} p={p} />)}</div>
+      : <Empty title="Chargement des playlists…">Première ouverture : Écho lit tes playlists avec le lecteur YouTube.</Empty>}
+    {history.length > 0 && <>
+      <div className="sec-head"><h2>Récemment écoutés</h2></div>
+      <div className="grid2">{history.slice(0, 8).map((id) => <TrackRow key={id} id={id} onPlay={() => playList(getState().history.slice(0, 40), id, { kind: 'track', title: 'Récemment écoutés' })} />)}</div>
+    </>}
+  </div>;
+}
+
+export function Playlists() {
+  const playlists = useStore((s) => s.playlists), links = useStore((s) => s.links), scanning = useStore((s) => s.scanning);
+  const [link, setLink] = useState('');
+  return <div className="view">
+    <h1 className="title serif">Mes playlists</h1>
+    <div className="pl-row wrap">{playlists.map((p) => <PlaylistCard key={p.id} p={p} />)}</div>
+    {playlists.some((p) => p.error === 'private') && <div className="note">Une playlist n’a pas pu être lue : elle est sans doute <b>privée</b>. Sur YouTube, ouvre-la, puis « Modifier » (le crayon) → Visibilité → <b>Non répertoriée</b> ou <b>Publique</b>, puis appuie sur « Actualiser ».</div>}
+    <div className="card glass manage">
+      <h2>Ajouter une playlist YouTube</h2>
+      <form onSubmit={(e) => { e.preventDefault(); const id = addLink(link); if (!id) { toast('Lien non reconnu. Colle un lien du type youtube.com/playlist?list=…'); return; } setLink(''); requestScan(id); }}>
+        <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://youtube.com/playlist?list=…" aria-label="Lien de la playlist" />
+        <button className="btn" type="submit"><Icon n="plus" size={18} />Ajouter</button>
+      </form>
+      <div className="manage-list">
+        {links.map((id) => { const p = playlists.find((x) => x.id === id); return <div key={id} className="manage-row">
+          <span><b>{p?.title || id}</b><small className="soft">{p ? (p.scannedAt ? `Mise à jour le ${new Date(p.scannedAt).toLocaleDateString('fr-FR')}` : '') : 'en attente'}</small></span>
+          <button className="linkbtn" onClick={() => { if (window.confirm?.(`Retirer « ${p?.title || id} » d’Écho ? (rien n’est supprimé sur YouTube)`) ?? true) removeLink(id); }}>Retirer</button>
+        </div>; })}
+      </div>
+      <button className="btn ghost" disabled={!!scanning} onClick={() => requestScan()}><Icon n="refresh" size={18} />{scanning ? `Mise à jour de « ${scanning.title} »…` : 'Actualiser toutes les playlists'}</button>
+    </div>
+  </div>;
+}
+
+export function PlaylistView({ id }: { id: string }) {
+  const p = useStore((s) => s.playlists.find((x) => x.id === id));
+  const curId = useStore((s) => s.queue[s.index]);
+  const srcId = useStore((s) => s.source?.id);
+  const [q, setQ] = useState('');
+  const [pick, setPick] = useState(false);
+  if (!p) return <div className="view"><Empty title="Playlist introuvable" /></div>;
+  const m = playlistMood(p); const cover = coverOf(p);
+  const ids = p.tracks.map((t) => t.id);
+  const shown = q ? p.tracks.filter((t) => fold(t.title + ' ' + t.author).includes(fold(q))) : p.tracks;
+  const src = { kind: 'playlist' as const, id: p.id, title: p.title };
+  return <div className="view" style={moodVars(m)}>
+    <div className="pl-head">
+      <div className="pl-zone big"><Vinyl size={0} spin={srcId === p.id} />{cover && <Thumb id={cover} q="hqdefault" />}</div>
+      <div>
+        <div className="kicker">Playlist · {p.tracks.length} titres</div>
+        <h1 className="title serif">{p.title}</h1>
+        <div className="row"><MoodChip mood={m} onClick={() => setPick(!pick)} /><span className="soft small">{pick ? 'Choisis l’ambiance de la playlist :' : 'touche pour changer'}</span></div>
+        {pick && <MoodPicker id={'pl:' + p.id} onDone={() => setPick(false)} />}
+        <div className="row" style={{ marginTop: 18 }}>
+          <button className="btn" onClick={() => playList(ids, undefined, src, false)}><Icon n="play" size={18} />Lire</button>
+          <button className="btn ghost" onClick={() => playList(ids, undefined, src, true)}><Icon n="shuffle" size={18} />Aléatoire</button>
+          <a className="btn ghost" href={`https://www.youtube.com/playlist?list=${p.id}`} target="_blank" rel="noreferrer"><Icon n="ext" size={18} />YouTube</a>
+        </div>
+      </div>
+    </div>
+    <div className="filter"><Icon n="search" size={18} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Filtrer dans « ${p.title} »`} aria-label="Filtrer" /></div>
+    <div className="list">{shown.map((t) => <TrackRow key={t.id} id={t.id} num={p.tracks.indexOf(t) + 1} current={t.id === curId && srcId === p.id} onPlay={() => playList(ids, t.id, src)} />)}</div>
+    {shown.length === 0 && <Empty title="Aucun résultat">Essaie un autre mot.</Empty>}
+  </div>;
+}
+
+export function Favorites() {
+  const favs = useStore((s) => s.favorites); const curId = useStore((s) => s.queue[s.index]);
+  const src = { kind: 'favorites' as const, title: 'Favoris' };
+  return <div className="view">
+    <h1 className="title serif">Favoris</h1>
+    {favs.length ? <>
+      <div className="row" style={{ margin: '6px 0 18px' }}>
+        <button className="btn" onClick={() => playList(favs, undefined, src, false)}><Icon n="play" size={18} />Lire</button>
+        <button className="btn ghost" onClick={() => playList(favs, undefined, src, true)}><Icon n="shuffle" size={18} />Aléatoire</button>
+      </div>
+      <div className="list">{favs.map((id, i) => <TrackRow key={id} id={id} num={i + 1} current={id === curId} onPlay={() => playList(favs, id, src)} />)}</div>
+    </> : <Empty title="Pas encore de favoris">Touche le cœur ♡ sur un morceau pour le retrouver ici.</Empty>}
+  </div>;
+}
+
+export function Search({ q }: { q: string }) {
+  const playlists = useStore((s) => s.playlists); const curId = useStore((s) => s.queue[s.index]);
+  const res = useMemo(() => {
+    const words = fold(q).split(/\s+/).filter(Boolean);
+    if (!words.length) return { tracks: [] as string[], pls: [] as Playlist[] };
+    const seen = new Set<string>(); const tracks: string[] = [];
+    for (const p of playlists) for (const t of p.tracks) {
+      const h = fold(t.title + ' ' + t.author + ' ' + p.title + ' ' + MOODS[moodOf(t.id)].name);
+      if (!seen.has(t.id) && words.every((w) => h.includes(w))) { seen.add(t.id); tracks.push(t.id); }
+    }
+    return { tracks, pls: playlists.filter((p) => words.every((w) => fold(p.title).includes(w))) };
+  }, [q, playlists]);
+  return <div className="view">
+    <div className="search big">
+      <Icon n="search" />
+      <input autoFocus value={q} onChange={(e) => setState({ view: { name: 'search', q: e.target.value } })} placeholder="Titre, artiste, ambiance (ex. « rap », « jazz »)…" aria-label="Rechercher dans mes playlists" />
+    </div>
+    <p className="soft small" style={{ margin: '8px 4px 18px' }}>La recherche porte sur tes playlists (pas besoin de clé ni de compte).</p>
+    {res.pls.length > 0 && <div className="pl-row">{res.pls.map((p) => <PlaylistCard key={p.id} p={p} />)}</div>}
+    {q && <div className="kicker" style={{ margin: '10px 4px' }}>{res.tracks.length} morceau{res.tracks.length > 1 ? 'x' : ''}</div>}
+    <div className="list">{res.tracks.slice(0, 200).map((id) => <TrackRow key={id} id={id} current={id === curId} onPlay={() => playList(res.tracks, id, { kind: 'search', title: `Recherche « ${q} »` })} />)}</div>
+    {q && !res.tracks.length && <Empty title="Rien trouvé">Aucun morceau de tes playlists ne correspond.</Empty>}
+  </div>;
+}
+
+export function PlayerView({ tab, wide }: { tab?: 'queue' | 'lyrics'; wide: boolean }) {
+  const source = useStore((s) => s.source);
+  const id = useStore((s) => s.queue[s.index]);
+  const m = moodOf(id);
+  const setTab = (t: 'queue' | 'lyrics') => setState({ view: { name: 'player', tab: t } });
+  return <div className={'playerview' + (tab && !wide ? ' panel-open' : '')}>
+    <div className="pv-vinyl"><Vinyl size={0} /></div>
+    <div className="pv-center">
+      <div className="pv-top">
+        <button className="iconbtn ghost" onClick={() => go({ name: 'home' })} aria-label="Réduire le lecteur"><Icon n="down" /></button>
+        <span className="kicker">{source ? <>En lecture depuis <b>{source.title}</b></> : 'Lecteur'}</span>
+      </div>
+      <div className="deck"><div className="deck-vinyl"><Vinyl size={0} /></div><PlayerSlot className="pv-slot" /></div>
+      <div className="row" style={{ marginTop: 22 }}>{id && <MoodChip mood={m} auto={!getState().moodOverride[id]} />}<Viz bars={18} height={22} /></div>
+      <NowInfo big />
+      <Progress />
+      <Controls />
+    </div>
+    <aside className="pv-side glass">
+      <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
+        <Tabs tab={tab} onTab={setTab} />
+        {tab && !wide && <button className="iconbtn sm" onClick={() => setState({ view: { name: 'player' } })} aria-label="Fermer le panneau"><Icon n="close" size={18} /></button>}
+      </div>
+      {tab && <div className="pv-panel">{tab === 'queue' ? <QueuePanel /> : <LyricsPanel />}</div>}
+    </aside>
+  </div>;
+}
+
+export const SITE_URL = 'https://evanpao.github.io';
+
+export function PhoneView() {
+  const [svg, setSvg] = useState('');
+  useEffect(() => {
+    import('qrcode').then((Q) => Q.toString(SITE_URL, { type: 'svg', margin: 1, color: { dark: '#17151a', light: '#ffffff' } })).then(setSvg).catch(() => setSvg(''));
+  }, []);
+  return <div className="view phoneview">
+    <h1 className="title serif">Écho sur ton téléphone</h1>
+    <div className="phone-grid">
+      <div className="card glass qr">
+        {svg ? <div className="qrimg" dangerouslySetInnerHTML={{ __html: svg }} /> : <div className="qrimg ph soft">QR code indisponible</div>}
+        <div className="url">{SITE_URL}</div>
+      </div>
+      <ol className="steps">
+        <li><b>Scanne le QR code</b> avec l’appareil photo, ou ouvre l’adresse dans <b>Safari</b>.</li>
+        <li><b>Entre ton code</b> à 4 chiffres (une seule fois).</li>
+        <li><b>Ajoute Écho à l’écran d’accueil :</b><br />iPhone (Safari) : bouton Partager → « Sur l’écran d’accueil ».<br />Android (Chrome) : menu ⋮ → « Ajouter à l’écran d’accueil ».</li>
+        <li>Écho marche ensuite tout seul sur le téléphone, <b>sans le PC</b>.</li>
+      </ol>
+    </div>
+  </div>;
+}

@@ -1,0 +1,34 @@
+# Chaque jour : relit les playlists YouTube (lecteur officiel + oEmbed, sans clé) et republie Écho.
+name: Mise à jour des playlists
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Outils
+        run: |
+          npm i -g playwright
+          npx playwright install --with-deps chromium
+      - name: Relire les playlists et reconstruire
+        working-directory: app
+        run: |
+          npm ci --no-audit --no-fund
+          NODE_PATH=$(npm root -g) node scripts/scan-playlists.cjs
+          npm run build
+      - name: Publier
+        run: |
+          find . -maxdepth 1 -mindepth 1 ! -name app ! -name .git ! -name .github ! -name README.md -exec rm -rf {} +
+          cp -r app/dist/. .
+          git config user.name "echo-bot"
+          git config user.email "echo-bot@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || (git commit -m "Mise à jour des playlists" && git push)
