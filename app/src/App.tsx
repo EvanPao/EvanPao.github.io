@@ -193,7 +193,7 @@ export default function App() {
     <div className="layer">
       {!(isPlayer && !wide) && <TopNav wide={wide} />}
       {wide && !isPlayer ? <div className="shell"><main>{main}</main><Platine /></div> : <main className="solo">{main}</main>}
-      {!wide && !isPlayer && <div className="bottom"><Dock /><BottomNav /></div>}
+      {!wide && !isPlayer && <div className="bottom">{id && <Dock />}<BottomNav /></div>}
       {!wide && !isPlayer && id && <FloatPlayer onOpen={() => go({ name: 'player' })} />}
     </div>
     <PlayerHost />
