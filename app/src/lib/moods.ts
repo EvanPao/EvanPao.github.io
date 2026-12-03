@@ -57,3 +57,28 @@ export function dominantMood(moods: Mood[]): Mood {
   const c = new Map<Mood, number>(); moods.forEach(m => c.set(m, (c.get(m) || 0) + 1));
   return [...c.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] || 'pop';
 }
+
+// Ta signature musicale : l'ambiance que tu écoutes le plus (temps d'écoute des 7 derniers jours, sinon tout le journal).
+export type Taste = { mood: Mood; share: number; recent: boolean } | null;
+export function tasteFrom(log: { i: string; t: number; s: number }[], moodOf: (id: string) => Mood): Taste {
+  const week = Date.now() - 7 * 864e5;
+  let rows = log.filter((l) => l.t >= week && l.s >= 20); let recent = true;
+  if (rows.length < 5) { rows = log.filter((l) => l.s >= 20).slice(-300); recent = false; }
+  if (!rows.length) return null;
+  const c = new Map<Mood, number>(); let total = 0;
+  for (const l of rows) { const m = moodOf(l.i); c.set(m, (c.get(m) || 0) + l.s); total += l.s; }
+  const [mood, s] = [...c.entries()].sort((x, y) => y[1] - x[1])[0];
+  return { mood, share: Math.round((s / total) * 100), recent };
+}
+
+// Chaque ambiance a sa personnalité : un petit nom et ses phrases d'accueil (*mot* = mis en couleur).
+export const MOOD_SOUL: Record<Mood, { title: string; lines: string[] }> = {
+  rap:     { title: 'Rap nocturne', lines: ['Le flow est *posé*.', 'Ça kicke *sévère* aujourd’hui.', 'Basses lourdes, tête qui *bouge*.', 'Un seize mesures et *ça repart*.'] },
+  rock:    { title: 'Rock électrique', lines: ['Les amplis sont *chauds*.', 'Monte le volume, *encore*.', 'Riff en tête, *pied au plancher*.', 'Ça sent la *scène*.'] },
+  soul:    { title: 'Soul de velours', lines: ['Tout en *douceur*.', 'Une voix, un groove, *rien d’autre*.', 'Le groove fait le *reste*.', 'Lumière tamisée, son *chaud*.'] },
+  pop:     { title: 'Pop lumineuse', lines: ['Refrain en tête, *sourire* aux lèvres.', 'On chante *tous ensemble* ?', 'Une dose de *bonne humeur*.', 'Ça va être *ton tube*.'] },
+  electro: { title: 'Électro nuit blanche', lines: ['Le kick est *lancé*.', 'Lumières basses, *BPM en hausse*.', 'Laisse le beat te *porter*.', 'Le drop arrive *bientôt*.'] },
+  chill:   { title: 'Chill au ralenti', lines: ['Respire, *tout va bien*.', 'On ralentit le *tempo*.', 'Un son pour *flotter*.', 'Doucement, *sans pression*.'] },
+  chanson: { title: 'Chanson d’ici', lines: ['Des mots qui *restent*.', 'Une chanson, *une histoire*.', 'Le refrain qu’on *connaît par cœur*.', 'Des paroles qui *touchent*.'] },
+  latino:  { title: 'Latino soleil', lines: ['Ça danse *dans le salon* ?', 'Le soleil dans les *enceintes*.', 'Les hanches *suivent* déjà.', 'Un rythme qui *réchauffe*.'] },
+};

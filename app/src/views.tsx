@@ -7,7 +7,7 @@ import { closePlayer, getState, go, isBlocked, moodOf, playlistMood, setState, t
 import { canSearchYouTube, searchYouTube } from './lib/yt';
 import { AddAllMenu, NewReleases, StatsCard } from './views2';
 import { backupNow } from './lib/data';
-import { MOODS, dominantMood, type Mood } from './lib/moods';
+import { MOODS, MOOD_SOUL, dominantMood, tasteFrom, type Mood, type Taste } from './lib/moods';
 import { fold, pretty } from './lib/clean';
 import { addLink, addSearch, moveInMine, createMine, deleteMine, playList, removeFromMine, removeLink, renameMine } from './lib/player';
 import { requestScan } from './scan';
@@ -32,10 +32,19 @@ function pickHello(m: Mood) {
   helloNow = pick(m); return helloNow;
 }
 function pick(m: Mood) {
-  if (Math.random() < 0.15) return MOOD_HELLO(m);
+  const r = Math.random();
+  if (r < 0.12) return MOOD_HELLO(m);
+  if (r < 0.5) { const l = MOOD_SOUL[m].lines; return l[Math.floor(Math.random() * l.length)]; }
   let i = Math.floor(Math.random() * HELLOS.length);
   try { const last = +(sessionStorage.getItem('echo:hello') ?? -1); if (i === last) i = (i + 1) % HELLOS.length; sessionStorage.setItem('echo:hello', String(i)); } catch { /* */ }
   return HELLOS[i];
+}
+// Badge d'ambiance : le style du moment (son en cours, ou ce que tu écoutes le plus).
+function MoodBadge({ mood, live, taste }: { mood: Mood; live: boolean; taste: Taste }) {
+  const sub = live ? 'suit le son en cours'
+    : taste && taste.mood === mood ? `${taste.share} % de tes écoutes${taste.recent ? ' cette semaine' : ''}` : 'ton style du moment';
+  return <div className={'mood-badge mb-' + mood}><span className="mb-eq" aria-hidden><i /><i /><i /><i /></span>
+    <span className="mb-name">{MOOD_SOUL[mood].title}</span><span className="mb-sub">{sub}</span></div>;
 }
 const accent = (t: string) => t.split(/\*(.+?)\*/).map((x, i) => (i % 2 ? <i key={i} className="accent">{x}</i> : x));
 
@@ -95,7 +104,10 @@ export function Home() {
   // dernière playlist écoutée en premier (les autres gardent leur ordre)
   const ordered = useMemo(() => [...mine, ...playlists].map((p, i) => ({ p, i })).sort((a, b) => (plays[b.p.id] || 0) - (plays[a.p.id] || 0) || a.i - b.i).map((x) => x.p), [mine, playlists, plays]);
   const curId = useStore((s) => s.queue[s.index]);
-  const mood = curId ? moodOf(curId) : dominantMood(history.slice(0, 10).map((h) => moodOf(h)));
+  const log = useStore((s) => s.log);
+  const taste = useMemo(() => tasteFrom(log, moodOf), [log]);
+  const mood = curId ? moodOf(curId) : taste?.mood || dominantMood(history.slice(0, 10).map((h) => moodOf(h)));
+  const pal = useStore((s) => s.palette);
   const [hello, setHello] = useState(() => pickHello(mood));
   useEffect(() => { // nouvelle phrase quand on revient dans l'app après quelques minutes
     let at = 0;
@@ -105,6 +117,7 @@ export function Home() {
   return <div className="view home">
     <div className="kicker">{dateLabel()}</div>
     <h1 className="hello serif"><span className="hello-1">{greeting()}.</span><span className="hello-2">{accent(hello)}</span></h1>
+    {(pal === 'ambiance' || pal === 'pochette') && <MoodBadge mood={mood} live={!!curId} taste={taste} />}
     <div className="sec-head"><h2>Mes playlists</h2><button className="linkbtn" onClick={() => go({ name: 'playlists' })}>Gérer</button></div>
     {playlists.length ? <div className="pl-row">{ordered.map((p) => <PlaylistCard key={p.id} p={p} sleeve />)}</div>
       : <Empty title="Chargement des playlists…">Première ouverture : Écho lit tes playlists avec le lecteur YouTube.</Empty>}

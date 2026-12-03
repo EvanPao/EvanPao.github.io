@@ -6,8 +6,8 @@ export type ThemeKey = 'ambiance' | 'pochette' | 'vinyle' | 'neon' | 'aube' | 'o
 export type Theme = { name: string; line: string; a?: string; b?: string; paper?: string; night?: string };
 
 export const THEMES: Record<ThemeKey, Theme> = {
-  ambiance: { name: 'Au rythme', line: 'Les couleurs changent avec le style du son' },
-  pochette: { name: 'Pochette', line: 'Les couleurs de la pochette en cours' },
+  ambiance: { name: 'Au rythme', line: 'Couleurs, textures et animations changent avec le style du son' },
+  pochette: { name: 'Pochette', line: 'Les couleurs de la pochette, le style du son' },
   vinyle:   { name: 'Vinyle',   line: 'Papier crème, macaron orange',   a: '#e8572a', b: '#f2b33d', paper: '#f4ede2', night: '#14100c' },
   neon:     { name: 'Néon',     line: 'Club, minuit, rose et cyan',     a: '#ff2bd6', b: '#22d3ee', paper: '#f6f1fa', night: '#07060d' },
   aube:     { name: 'Golden hour', line: 'Coucher de soleil, pêche et violet', a: '#ff7a59', b: '#b347d9', paper: '#fbf1ec', night: '#120a10' },

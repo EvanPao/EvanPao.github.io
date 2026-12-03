@@ -1,11 +1,11 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Icon, type IconName } from './components/Icons';
 import { FloatPlayer, PlayerHost, PlayerSlot } from './components/PlayerHost';
 import { Controls, MoodChip, NowInfo, Progress, ThemeToggle, Thumb, Vinyl, Wordmark } from './components/ui';
 import { Discover, Favorites, Home, PhoneView, PlayerView, PlaylistView, Playlists, Search } from './views';
 import { ScanCard, requestScan } from './scan';
 import { getState, go, moodOf, setState, trackById, useStore, type Playlist } from './lib/store';
-import { MOODS } from './lib/moods';
+import { MOODS, tasteFrom } from './lib/moods';
 import { thumbColor } from './lib/color';
 import { pretty } from './lib/clean';
 import { next, prev, seek, toggle } from './lib/player';
@@ -136,7 +136,10 @@ export default function App() {
   const id = useStore((s) => s.queue[s.index]);
   useStore((s) => s.moodOverride); // re-rendu quand une ambiance change
   const [tc, setTc] = useState<string | null>(null);
-  const m = id ? moodOf(id) : view.name === 'playlist' ? undefined : 'pop';
+  const log = useStore((s) => s.log);
+  const taste = useMemo(() => tasteFrom(log, moodOf), [log]);
+  // sans musique en cours : ton style d'écoute préféré
+  const m = id ? moodOf(id) : view.name === 'playlist' ? undefined : taste?.mood || 'pop';
   useEffect(() => { boot(); }, []);
   useWakeLock();
   useEffect(() => {
@@ -215,7 +218,7 @@ export default function App() {
     case 'car': main = <CarView />; break;
     case 'player': main = <PlayerView tab={view.tab ?? (wide ? 'queue' : undefined)} wide={wide} />; break;
   }
-  return <div className={`app ${night ? 'night' : 'day'} ${wide ? 'wide' : 'narrow'} ${isPlayer ? 'is-player' : ''} t-${pal}`} style={style}>
+  return <div className={`app ${night ? 'night' : 'day'} ${wide ? 'wide' : 'narrow'} ${isPlayer ? 'is-player' : ''} t-${pal}${!th.a ? ` m-${m || 'pop'}` : ''}${playing ? ' playing' : ''}`} style={style}>
     <div className="mesh" /><div className="grain" />
     <div className="layer">
       {!(isPlayer && !wide) && view.name !== 'car' && <TopNav wide={wide} />}
