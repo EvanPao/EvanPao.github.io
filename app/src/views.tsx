@@ -5,7 +5,7 @@ import { LyricsPanel, QueuePanel, Tabs } from './components/Panels';
 import { PlayerSlot } from './components/PlayerHost';
 import { getState, go, isBlocked, moodOf, playlistMood, setState, toast, useStore, type Playlist, type Track } from './lib/store';
 import { canSearchYouTube, searchYouTube } from './lib/yt';
-import { MOODS, dominantMood } from './lib/moods';
+import { MOODS, dominantMood, type Mood } from './lib/moods';
 import { fold } from './lib/clean';
 import { addLink, createMine, deleteMine, playList, removeFromMine, removeLink, renameMine } from './lib/player';
 import { requestScan } from './scan';
@@ -14,6 +14,29 @@ import { wakeHint, wakeLockSupported } from './lib/wake';
 function greeting() {
   return 'Bonjour Evan';
 }
+// Petite phrase sous « Bonjour Evan », tirée au hasard à chaque ouverture (*mot* = mis en couleur)
+const HELLOS = [
+  'On monte le *son* ?', 'La vie est plus belle en *musique*.', 'Prêt pour une bonne *vibe* ?', 'Un son et ça repart.',
+  'Les écouteurs sont *chauds*.', 'Le volume, c’est toi qui *décides*.', 'Aujourd’hui, on écoute *fort*.', 'Quel son pour la *route* ?',
+  'La playlist est prête, *et toi* ?', 'Une pépite t’attend *quelque part*.', 'Pas de pub, que du *son*.', 'Ça mérite un *repeat*.',
+  'Laisse la musique *parler*.', 'Un refrain dans la tête ? *Normal*.', 'Basses à fond, soucis à *zéro*.', 'Encore un son, *promis*.',
+  'Ta bande-son du jour *t’attend*.', 'Mets ça et *oublie tout*.', 'Ici, chaque son a sa *place*.', 'Le bon son au bon *moment*.',
+  'Ça va être une bonne *journée*.', 'Appuie sur play, *le reste suit*.', 'Le prochain tube, *c’est maintenant*.',
+];
+const MOOD_HELLO = (m: Mood) => `${moment()}, ça sonne *${MOODS[m].word}*.`;
+let helloNow = '';  // une phrase par ouverture de l'app
+function pickHello(m: Mood) {
+  if (helloNow) return helloNow;
+  helloNow = pick(m); return helloNow;
+}
+function pick(m: Mood) {
+  if (Math.random() < 0.15) return MOOD_HELLO(m);
+  let i = Math.floor(Math.random() * HELLOS.length);
+  try { const last = +(sessionStorage.getItem('echo:hello') ?? -1); if (i === last) i = (i + 1) % HELLOS.length; sessionStorage.setItem('echo:hello', String(i)); } catch { /* */ }
+  return HELLOS[i];
+}
+const accent = (t: string) => t.split(/\*(.+?)\*/).map((x, i) => (i % 2 ? <i key={i} className="accent">{x}</i> : x));
+
 function moment() { const h = new Date().getHours(); return h < 5 || h >= 18 ? 'Ce soir' : h < 12 ? 'Ce matin' : 'Cet après-midi'; }
 const dateLabel = () => new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, (c) => c.toUpperCase()) + ' · ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 
@@ -50,9 +73,10 @@ export function Home() {
   const history = useStore((s) => s.history);
   const curId = useStore((s) => s.queue[s.index]);
   const mood = curId ? moodOf(curId) : dominantMood(history.slice(0, 10).map((h) => moodOf(h)));
+  const [hello] = useState(() => pickHello(mood));
   return <div className="view home">
     <div className="kicker">{dateLabel()}</div>
-    <h1 className="hello serif">{greeting()}.<br />{moment()}, ça sonne <i className="accent">{MOODS[mood].word}</i>.</h1>
+    <h1 className="hello serif">{greeting()}.<br />{accent(hello)}</h1>
     <div className="sec-head"><h2>Mes playlists</h2><button className="linkbtn" onClick={() => go({ name: 'playlists' })}>Gérer</button></div>
     {playlists.length ? <div className="pl-row">{[...mine, ...playlists].map((p) => <PlaylistCard key={p.id} p={p} />)}</div>
       : <Empty title="Chargement des playlists…">Première ouverture : Écho lit tes playlists avec le lecteur YouTube.</Empty>}
