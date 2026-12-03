@@ -9,7 +9,7 @@ permissions:
 concurrency: { group: ios, cancel-in-progress: true }
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: Outils
@@ -17,13 +17,17 @@ jobs:
       - name: Fabriquer
         working-directory: app/ios
         run: |
+          set -eo pipefail
           xcodegen generate
           xcodebuild -project Echo.xcodeproj -target Echo -configuration Release -sdk iphoneos \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -40
-          test -d build/Release-iphoneos/Echo.app
+          test -f build/Release-iphoneos/Echo.app/Info.plist
+          test -f build/Release-iphoneos/Echo.app/Echo
           rm -rf Payload && mkdir Payload && cp -R build/Release-iphoneos/Echo.app Payload/
           zip -qry Echo.ipa Payload
           ls -la Echo.ipa
+          unzip -l Echo.ipa | grep -q 'Payload/Echo.app/Info.plist'
+          test $(stat -f%z Echo.ipa) -gt 500000
       - name: Publier
         run: |
           cp app/ios/Echo.ipa /tmp/Echo.ipa
