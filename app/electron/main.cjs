@@ -15,6 +15,9 @@ const REPO = 'EvanPao/EvanPao.github.io';
 const EXE = process.env.PORTABLE_EXECUTABLE_FILE || '';
 const IC = (n) => nativeImage.createFromPath(path.join(__dirname, 'icons', n + '.png'));
 app.setAppUserModelId('app.echo.player');
+// La page demande la version dès son ouverture (appel bloquant) : la réponse doit exister AVANT la fenêtre,
+// sinon la page reste figée sur un écran noir.
+ipcMain.on('echo-version', (e) => { e.returnValue = app.getVersion(); });
 // Écran noir quand la fenêtre revient (réduite, cachée près de l'horloge, derrière une autre) : bug connu de Chromium sous Windows
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
@@ -68,16 +71,16 @@ async function createWindow() {
   // version en ligne d'abord (mises à jour automatiques), copie locale si pas d'Internet
   let fellBack = false;
   win.webContents.on('did-fail-load', (_e, code, _d, url, isMain) => {
-    if (isMain && !fellBack && url.startsWith(ONLINE) && code !== -3) { fellBack = true; win.loadURL(LOCAL); }
+    if (isMain && !fellBack && url.startsWith(ONLINE) && code !== -3) { fellBack = true; win.loadURL(LOCAL).catch(() => {}); }
   });
   win.webContents.on('did-finish-load', () => { if (pendingLink) { const l = pendingLink; pendingLink = null; setTimeout(() => deliverLink(l), 1500); } thumbbar(); });
   // la fenêtre s'affiche quand la page est prête (plus de grand écran noir au démarrage)
   let shown = false; const reveal = () => { if (!shown && win && !win.isDestroyed()) { shown = true; win.show(); } };
   win.once('ready-to-show', reveal); setTimeout(reveal, 6000);
   // connexion trop lente : on ouvre la copie intégrée plutôt que d'attendre
-  const slow = setTimeout(() => { if (!fellBack && !shown && win && !win.isDestroyed()) { fellBack = true; win.loadURL(LOCAL); } }, 8000);
-  try { await win.loadURL(ONLINE); } catch { if (!fellBack) { fellBack = true; await win.loadURL(LOCAL); } }
-  clearTimeout(slow);
+  const slow = setTimeout(() => { if (!fellBack && !shown && win && !win.isDestroyed()) { fellBack = true; win.loadURL(LOCAL).catch(() => {}); } }, 8000);
+  // pas d'attente ici : tout le reste (commandes, icône près de l'horloge…) se met en place pendant le chargement
+  win.loadURL(ONLINE).then(() => clearTimeout(slow)).catch(() => { if (!fellBack && alive()) { fellBack = true; win.loadURL(LOCAL).catch(() => {}); } });
   const send = (a) => alive() && win.webContents.send('echo-media', a);
   // Fermer la fenêtre ne quitte pas Écho : la musique continue, l'app reste près de l'horloge (zone de notification).
   const show = () => { if (!alive()) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); };
@@ -138,8 +141,6 @@ async function createWindow() {
   ipcMain.on('echo-mini', toggleMini);
   ipcMain.removeAllListeners('echo-pref');
   ipcMain.on('echo-pref', (_e, k, v) => { if (k === 'notify') prefs.notify = !!v; });
-  ipcMain.removeAllListeners('echo-version');
-  ipcMain.on('echo-version', (e) => { e.returnValue = app.getVersion(); });
   ipcMain.removeAllListeners('echo-titlebar');
   ipcMain.on('echo-titlebar', (_e, color, symbol) => {
     if (process.platform !== 'win32' || !win || !/^#[0-9a-f]{6}$/i.test(color) || !/^#[0-9a-f]{6}$/i.test(symbol)) return;
