@@ -327,3 +327,6 @@ main.solo { padding: 0 48px 48px; }
 .float-bar .grip { width: 38px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 30%, transparent); }
 .float-open { position: absolute; right: 6px; top: 2px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 15px; color: var(--ink); background: transparent; border: 0; }
 .float-player .yt-slot.float-slot { width: 200px; height: 200px; aspect-ratio: auto; border-radius: 0 0 16px 16px; box-shadow: none; }
+.safari-tip { padding: 18px 18px 16px; margin: 26px 0 0; border-radius: 22px; }
+.safari-tip .steps { margin: 14px 0 0; padding-left: 20px; display: grid; gap: 8px; }
+.safari-tip a:not(.btn) { color: inherit; }

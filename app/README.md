@@ -56,7 +56,7 @@
 - **Lecture automatique :** sur iPhone, le premier morceau se lance d'un appui sur ▶ ; ensuite, les morceaux s'enchaînent seuls.
 - **Pubs :**
   - **app PC :** un bloqueur intégré coupe les serveurs publicitaires et passe automatiquement les pubs vidéo qui arriveraient quand même. C'est contraire aux conditions d'utilisation de YouTube : usage personnel uniquement, et YouTube peut changer son lecteur et rendre le bloqueur inefficace du jour au lendemain ;
-  - **iPhone :** impossible depuis une app web, iOS interdit à une page de toucher au contenu du lecteur YouTube intégré. Seul YouTube Premium retire les pubs sur iPhone.
+  - **iPhone :** Écho ne peut pas bloquer les pubs lui-même (iOS l'interdit aux apps web). Solution gratuite : l'extension Safari **uBlock Origin Lite** (iOS 18.5+), en utilisant Écho dans un **onglet Safari** (les extensions ne marchent pas depuis l'icône de l'écran d'accueil). Écho affiche le mode d'emploi et un bouton « Ouvrir dans Safari » sur iPhone.
 - **Morceaux refusés :** certains clips (souvent les chaînes VEVO ou de labels) interdisent la lecture hors de YouTube.
   - Écho passe alors automatiquement au suivant et marque le morceau « lisible seulement sur YouTube » ;
   - ce refus est oublié au bout de 3 jours, et un clic direct sur le morceau retente toujours sa lecture.

@@ -39,6 +39,7 @@ export function Home() {
     <div className="sec-head"><h2>Mes playlists</h2><button className="linkbtn" onClick={() => go({ name: 'playlists' })}>Gérer</button></div>
     {playlists.length ? <div className="pl-row">{playlists.map((p) => <PlaylistCard key={p.id} p={p} />)}</div>
       : <Empty title="Chargement des playlists…">Première ouverture : Écho lit tes playlists avec le lecteur YouTube.</Empty>}
+    <SafariTip />
     <TrendStrip />
     {history.length > 0 && <>
       <div className="sec-head"><h2>Récemment écoutés</h2></div>
@@ -265,5 +266,38 @@ export function Discover() {
 
     <div className="sec-head"><h2>Tous les classements</h2></div>
     <div className="pl-row wrap">{charts.map((p) => <PlaylistCard key={p.id} p={p} />)}</div>
+  </div>;
+}
+
+// iPhone : depuis l'icône de l'écran d'accueil, les extensions Safari (bloqueur de pubs) ne marchent pas.
+// On propose d'ouvrir Écho dans un vrai onglet Safari.
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => (navigator as unknown as { standalone?: boolean }).standalone === true || matchMedia('(display-mode: standalone)').matches;
+function SafariTip() {
+  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem('echo:v1:safariTip') === 'off'; } catch { return false; } });
+  const [open, setOpen] = useState(false);
+  if (hidden || !isIOS()) return null;
+  const app = isStandalone();
+  const hide = () => { setHidden(true); try { localStorage.setItem('echo:v1:safariTip', 'off'); } catch { /* */ } };
+  return <div className="card glass safari-tip">
+    <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap', alignItems: 'flex-start' }}>
+      <div>
+        <b>{app ? 'Sans pubs : ouvre Écho dans Safari' : 'Sans pubs dans Safari'}</b>
+        <p className="soft small" style={{ margin: '4px 0 0' }}>{app
+          ? 'Le bloqueur de pubs ne marche que dans un onglet Safari, pas depuis l’icône.'
+          : 'Avec l’extension gratuite uBlock Origin Lite, les pubs YouTube disparaissent dans Écho.'}</p>
+      </div>
+      <button className="iconbtn sm" onClick={hide} aria-label="Ne plus afficher"><Icon n="close" size={16} /></button>
+    </div>
+    <div className="row" style={{ marginTop: 12 }}>
+      {app && <a className="btn" href={'x-safari-' + location.origin + '/'}><Icon n="ext" size={18} />Ouvrir dans Safari</a>}
+      <button className="btn ghost" onClick={() => setOpen(!open)}>{open ? 'Masquer' : 'Comment faire'}</button>
+    </div>
+    {open && <ol className="steps small">
+      <li>Installe <a href="https://apps.apple.com/app/ublock-origin-lite/id6745342698" target="_blank" rel="noreferrer"><b>uBlock Origin Lite</b></a> (gratuit) depuis l’App Store.</li>
+      <li>Réglages → Apps → Safari → Extensions → <b>uBlock Origin Lite</b> : active-la et choisis <b>Autoriser</b> sur tous les sites.</li>
+      <li>Ouvre <b>{location.host}</b> dans <b>Safari</b> (ajoute-le à tes favoris Safari pour le retrouver vite).</li>
+      <li>Bonus écran verrouillé : lance la musique, verrouille, puis appuie sur ▶ sur l’écran verrouillé.</li>
+    </ol>}
   </div>;
 }
