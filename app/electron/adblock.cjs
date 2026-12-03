@@ -31,13 +31,19 @@ const SKIPPER = `(() => {
 
 function installAdBlock(win) {
   session.defaultSession.webRequest.onBeforeRequest({ urls: BLOCK }, (_d, cb) => cb({ cancel: true }));
+  let timer = null;
   const inject = () => {
-    for (const f of win.webContents.mainFrame.framesInSubtree) {
-      if (/youtube(-nocookie)?\.com\/embed\//.test(f.url)) f.executeJavaScript(SKIPPER).catch(() => {});
-    }
+    // fenêtre fermée (ou deuxième Écho qui se referme) : on arrête tout, sans erreur
+    if (!win || win.isDestroyed() || win.webContents.isDestroyed()) { clearInterval(timer); return; }
+    try {
+      for (const f of win.webContents.mainFrame.framesInSubtree) {
+        if (/youtube(-nocookie)?\.com\/embed\//.test(f.url)) f.executeJavaScript(SKIPPER).catch(() => {});
+      }
+    } catch { /* cadre en cours de rechargement */ }
   };
   win.webContents.on('did-frame-finish-load', inject);
-  setInterval(inject, 3000); // le lecteur peut être recréé
+  timer = setInterval(inject, 3000); // le lecteur peut être recréé
+  win.on('closed', () => clearInterval(timer));
 }
 
 module.exports = { installAdBlock };

@@ -7,6 +7,7 @@ const { spawn } = require('child_process');
 const { start } = require('../server/server.cjs');
 const { installAdBlock } = require('./adblock.cjs');
 
+const alive = () => !!win && !win.isDestroyed() && !win.webContents.isDestroyed();
 let win = null, tray = null, quitting = false, told = false;
 let now = { playing: false, title: '', artist: '', id: '' }, blocker = -1;
 let mini = null, prefs = { notify: true }, update = null, lastNotified = '';
@@ -26,15 +27,19 @@ if (process.platform === 'win32') { try { if (EXE) app.setAsDefaultProtocolClien
 const syncFrom = (argv) => (argv || []).find((a) => /^echo:\/\/sync/i.test(a));
 let pendingLink = syncFrom(process.argv);
 function deliverLink(url) {
-  if (!url || !win) { pendingLink = url; return; }
+  if (!url || !alive()) { pendingLink = url; return; }
   const h = decodeURI(url).replace(/^echo:\/\/sync\/?#?/i, '');
   win.webContents.executeJavaScript(`(function (h) { if (window.__echoImport) window.__echoImport(h); else window.__echoPendingImport = h; })(${JSON.stringify(h)})`).catch(() => {});
 }
 const ONLINE = 'https://evanpao.github.io/';
 const ICON = path.join(__dirname, '..', 'dist', 'icons', 'icon-pc.png');
 
-if (!app.requestSingleInstanceLock()) { app.quit(); }
-app.on('second-instance', (_e, argv) => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } const l = syncFrom(argv); if (l) deliverLink(l); });
+// Écho tourne déjà (près de l'horloge) : on le remet au premier plan et cette copie s'arrête aussitôt.
+const firstInstance = app.requestSingleInstanceLock();
+if (!firstInstance) app.exit(0);
+// une erreur imprévue ne doit jamais afficher de fenêtre d'erreur en boucle : on la note dans un fichier
+process.on('uncaughtException', (e) => { try { fs.appendFileSync(path.join(app.getPath('userData'), 'erreurs.log'), `${new Date().toISOString()} ${e && e.stack || e}\n`); } catch { /* */ } });
+app.on('second-instance', (_e, argv) => { if (alive()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } const l = syncFrom(argv); if (l) deliverLink(l); });
 
 async function createWindow() {
   const { port } = await start({ dir: path.join(__dirname, '..', 'dist'), port: 4321 });
@@ -52,9 +57,9 @@ async function createWindow() {
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(LOCAL) && !url.startsWith(ONLINE)) { e.preventDefault(); shell.openExternal(url); } });
   win.on('page-title-updated', (e) => e.preventDefault());
   // page plantée ou figée : on la recharge tout de suite au lieu de laisser un écran noir
-  win.webContents.on('render-process-gone', (_e, d) => { if (d.reason !== 'clean-exit' && win) setTimeout(() => win && win.webContents.reload(), 300); });
+  win.webContents.on('render-process-gone', (_e, d) => { if (d.reason !== 'clean-exit') setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.reload(); }, 300); });
   let hang = null;
-  win.on('unresponsive', () => { clearTimeout(hang); hang = setTimeout(() => win && win.webContents.forcefullyCrashRenderer(), 8000); });
+  win.on('unresponsive', () => { clearTimeout(hang); hang = setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.forcefullyCrashRenderer(); }, 8000); });
   win.on('responsive', () => clearTimeout(hang));
   // clic sur la roulette (bouton du milieu) : pas de défilement automatique ni de nouvelle fenêtre
   win.webContents.on('did-finish-load', () => win.webContents.executeJavaScript(`(() => { if (window.__echoMid) return; window.__echoMid = 1;
@@ -67,15 +72,15 @@ async function createWindow() {
   });
   win.webContents.on('did-finish-load', () => { if (pendingLink) { const l = pendingLink; pendingLink = null; setTimeout(() => deliverLink(l), 1500); } thumbbar(); });
   // la fenêtre s'affiche quand la page est prête (plus de grand écran noir au démarrage)
-  let shown = false; const reveal = () => { if (!shown && win) { shown = true; win.show(); } };
+  let shown = false; const reveal = () => { if (!shown && win && !win.isDestroyed()) { shown = true; win.show(); } };
   win.once('ready-to-show', reveal); setTimeout(reveal, 6000);
   // connexion trop lente : on ouvre la copie intégrée plutôt que d'attendre
-  const slow = setTimeout(() => { if (!fellBack && !shown) { fellBack = true; win.loadURL(LOCAL); } }, 8000);
+  const slow = setTimeout(() => { if (!fellBack && !shown && win && !win.isDestroyed()) { fellBack = true; win.loadURL(LOCAL); } }, 8000);
   try { await win.loadURL(ONLINE); } catch { if (!fellBack) { fellBack = true; await win.loadURL(LOCAL); } }
   clearTimeout(slow);
-  const send = (a) => win && win.webContents.send('echo-media', a);
+  const send = (a) => alive() && win.webContents.send('echo-media', a);
   // Fermer la fenêtre ne quitte pas Écho : la musique continue, l'app reste près de l'horloge (zone de notification).
-  const show = () => { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); };
+  const show = () => { if (!alive()) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); };
   tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 32, height: 32 }));
   tray.setToolTip('Écho');
   const menu = () => tray.setContextMenu(Menu.buildFromTemplate([
@@ -145,7 +150,7 @@ async function createWindow() {
 
   // ---------- boutons sous l'aperçu de la barre des tâches ----------
   function thumbbar() {
-    if (process.platform !== 'win32' || !win) return;
+    if (process.platform !== 'win32' || !alive()) return;
     try {
       win.setThumbarButtons([
         { tooltip: 'Précédent', icon: IC('prev'), click: () => send('prev') },
@@ -228,7 +233,7 @@ function applyUpdate(relaunch) {
   if (relaunch) { quitting = true; app.quit(); }
 }
 
-app.whenReady().then(createWindow);
+if (firstInstance) app.whenReady().then(createWindow);
 app.on('before-quit', () => { quitting = true; if (update?.ready) applyUpdate(false); });
 app.on('window-all-closed', () => { if (quitting) app.quit(); });
 app.on('will-quit', () => globalShortcut.unregisterAll());
