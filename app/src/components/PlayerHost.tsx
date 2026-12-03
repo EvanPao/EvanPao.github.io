@@ -1,5 +1,5 @@
 // Un seul lecteur YouTube pour toute l'app : il se place sur l'emplacement (« slot ») de l'écran affiché.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { mountPlayer } from '../lib/player';
 
 const slots: HTMLElement[] = [];
@@ -38,4 +38,40 @@ export function PlayerHost() {
     return () => cancelAnimationFrame(raf);
   }, []);
   return <div ref={host} className="yt-host" style={{ visibility: 'hidden' }}><div className="yt-inner" /></div>;
+}
+
+// Mini-lecteur flottant (téléphone) : carré de 200 px (taille minimale du lecteur YouTube),
+// à glisser dans le coin de son choix grâce à la poignée (la vidéo elle-même n'est jamais recouverte).
+type Corner = 'tl' | 'tr' | 'bl' | 'br';
+const CK = 'echo:v1:floatCorner';
+export function FloatPlayer({ onOpen }: { onOpen: () => void }) {
+  const [corner, setCorner] = useState<Corner>(() => { try { return (localStorage.getItem(CK) as Corner) || 'br'; } catch { return 'br'; } });
+  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
+  const start = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const onDown = (e: React.PointerEvent) => {
+    const r = box.current!.getBoundingClientRect();
+    start.current = { px: e.clientX, py: e.clientY, x: r.left, y: r.top };
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+  };
+  const onMove = (e: React.PointerEvent) => {
+    const s = start.current; if (!s) return;
+    if (!drag && Math.hypot(e.clientX - s.px, e.clientY - s.py) < 6) return;
+    setDrag({ x: s.x + e.clientX - s.px, y: s.y + e.clientY - s.py });
+  };
+  const onUp = () => {
+    const s = start.current; start.current = null;
+    if (!s) return;
+    if (!drag) return;
+    const r = box.current!.getBoundingClientRect();
+    const c = ((r.top + r.height / 2 < innerHeight / 2 ? 't' : 'b') + (r.left + r.width / 2 < innerWidth / 2 ? 'l' : 'r')) as Corner;
+    setCorner(c); setDrag(null); try { localStorage.setItem(CK, c); } catch { /* */ }
+  };
+  return <div ref={box} className={'float-player ' + (drag ? 'dragging' : corner)} style={drag ? { left: drag.x, top: drag.y } : undefined}>
+    <div className="float-bar" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} aria-label="Déplacer le lecteur">
+      <span className="grip" />
+      <button className="float-open" onPointerDown={(e) => e.stopPropagation()} onClick={onOpen} aria-label="Ouvrir le lecteur">⤢</button>
+    </div>
+    <PlayerSlot className="float-slot" />
+  </div>;
 }

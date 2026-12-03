@@ -313,3 +313,17 @@ main.solo { padding: 0 48px 48px; }
 .chip.awake { background: var(--card); color: var(--soft); cursor: pointer; border: 0; padding: 7px 13px; }
 .chip.awake::before { display: none; }
 .chip.awake.on { background: linear-gradient(135deg, var(--a), var(--b)); color: #fff; }
+
+/* ---------- Mini-lecteur flottant (téléphone) ---------- */
+.float-player { position: fixed; z-index: 31; width: 200px; display: flex; flex-direction: column; gap: 0; border-radius: 20px; padding: 0 0 0; touch-action: none;
+  filter: drop-shadow(0 14px 30px rgba(0,0,0,.35)); transition: left .28s cubic-bezier(.2,.8,.2,1), top .28s cubic-bezier(.2,.8,.2,1), right .28s, bottom .28s; }
+.float-player.dragging { transition: none; }
+.float-player.tl { left: 12px; top: calc(env(safe-area-inset-top) + 76px); }
+.float-player.tr { right: 12px; top: calc(env(safe-area-inset-top) + 76px); }
+.float-player.bl { left: 12px; bottom: calc(var(--dock-h, 150px) + 12px); }
+.float-player.br { right: 12px; bottom: calc(var(--dock-h, 150px) + 12px); }
+.float-bar { height: 30px; display: flex; align-items: center; justify-content: center; position: relative; cursor: grab; border-radius: 16px 16px 0 0;
+  background: color-mix(in srgb, var(--solid) 92%, var(--a)); border: 1px solid var(--cardline); border-bottom: 0; }
+.float-bar .grip { width: 38px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 30%, transparent); }
+.float-open { position: absolute; right: 6px; top: 2px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 15px; color: var(--ink); background: transparent; border: 0; }
+.float-player .yt-slot.float-slot { width: 200px; height: 200px; aspect-ratio: auto; border-radius: 0 0 16px 16px; box-shadow: none; }

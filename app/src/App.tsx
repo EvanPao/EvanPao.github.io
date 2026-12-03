@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { Icon, type IconName } from './components/Icons';
-import { PlayerHost, PlayerSlot } from './components/PlayerHost';
+import { FloatPlayer, PlayerHost, PlayerSlot } from './components/PlayerHost';
 import { Controls, MoodChip, NowInfo, Progress, ThemeToggle, Thumb, Vinyl, Wordmark } from './components/ui';
 import { Discover, Favorites, Home, PhoneView, PlayerView, PlaylistView, Playlists, Search } from './views';
 import { ScanCard, requestScan } from './scan';
@@ -101,7 +101,6 @@ function Dock() {
   const id = useStore((s) => s.queue[s.index]); const playing = useStore((s) => s.playing);
   const t = id ? trackById(id) : undefined;
   return <div className="dock glass">
-    {id && <PlayerSlot />}
     <div className="dock-row">
       <button className="dock-info" onClick={() => go({ name: 'player' })} aria-label="Ouvrir le lecteur">
         {id ? <Thumb id={id} w={52} radius={8} /> : <div className="thumb ph" style={{ width: 52 }} />}
@@ -189,6 +188,7 @@ export default function App() {
       {!(isPlayer && !wide) && <TopNav wide={wide} />}
       {wide && !isPlayer ? <div className="shell"><main>{main}</main><Platine /></div> : <main className="solo">{main}</main>}
       {!wide && !isPlayer && <div className="bottom"><Dock /><BottomNav /></div>}
+      {!wide && !isPlayer && id && <FloatPlayer onOpen={() => go({ name: 'player' })} />}
     </div>
     <PlayerHost />
     <ScanCard />

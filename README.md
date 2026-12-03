@@ -57,6 +57,7 @@
   - Écho passe alors automatiquement au suivant et marque le morceau « lisible seulement sur YouTube » ;
   - ce refus est oublié au bout de 3 jours, et un clic direct sur le morceau retente toujours sa lecture.
 - **Lecteur toujours visible :** le lecteur YouTube reste visible à l'écran (au moins 200 px de haut), comme l'exigent les règles de YouTube.
+  - Sur téléphone, c'est une petite fenêtre carrée flottante : glisse-la par sa poignée dans le coin de ton choix, ⤢ ouvre le grand lecteur.
 - **Visualiseur décoratif :** l'app n'a pas accès au son du lecteur YouTube.
 - **Données par appareil :** favoris, historique et réglages sont enregistrés sur chaque appareil séparément ; ils ne se synchronisent pas entre le PC et l'iPhone.
 - **Site public :**
