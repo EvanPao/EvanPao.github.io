@@ -19,6 +19,13 @@ const dateLabel = () => new Date().toLocaleDateString('fr-FR', { weekday: 'long'
 
 const coverOf = (p: Playlist) => (p.tracks.find((t) => !isBlocked(t.id) && !t.unavailable) || p.tracks[0])?.id;
 
+// Bouton en deux temps (pas de fenêtre de confirmation : plus fiable dans les apps)
+function ConfirmButton({ label, confirm, onConfirm, className }: { label: string; confirm: string; onConfirm: () => void; className: string }) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => { if (!armed) return; const t = setTimeout(() => setArmed(false), 4000); return () => clearTimeout(t); }, [armed]);
+  return <button className={className + (armed ? ' danger' : '')} onClick={() => (armed ? onConfirm() : setArmed(true))}>{armed ? confirm : label}</button>;
+}
+
 function PlaylistCard({ p, w }: { p: Playlist; w?: number }) {
   const m = playlistMood(p); const cover = coverOf(p);
   return <button className="pl" style={{ ...moodVars(m), width: w }} onClick={() => go({ name: 'playlist', id: p.id })}>
@@ -61,6 +68,10 @@ export function Playlists() {
       <Icon n="plus" size={18} /><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nom d’une nouvelle playlist, puis Entrée" aria-label="Nouvelle playlist" />
     </form>
     <p className="soft small" style={{ margin: '-4px 4px 8px' }}>Pour y ranger un son : bouton ⋯ à côté du morceau → « Ajouter à une playlist ».</p>
+    {mine.length > 0 && <div className="manage-list">{mine.map((p) => <div key={p.id} className="manage-row">
+      <span><b>{p.title}</b><small className="soft">{p.tracks.length} titre{p.tracks.length > 1 ? 's' : ''}</small></span>
+      <ConfirmButton className="linkbtn" label="Supprimer" confirm="Supprimer pour de bon ?" onConfirm={() => { deleteMine(p.id); toast(`Playlist « ${p.title} » supprimée.`); }} />
+    </div>)}</div>}
     <div className="sec-head"><h2>Depuis YouTube</h2></div>
     <div className="pl-row wrap">{playlists.map((p) => <PlaylistCard key={p.id} p={p} />)}</div>
     {playlists.some((p) => p.error === 'private') && <div className="note">Une playlist n’a pas pu être lue : elle est sans doute <b>privée</b>. Sur YouTube, ouvre-la, puis « Modifier » (le crayon) → Visibilité → <b>Non répertoriée</b> ou <b>Publique</b>, puis appuie sur « Actualiser ».</div>}
@@ -73,7 +84,7 @@ export function Playlists() {
       <div className="manage-list">
         {links.map((id) => { const p = playlists.find((x) => x.id === id); return <div key={id} className="manage-row">
           <span><b>{p?.title || id}</b><small className="soft">{p ? (p.scannedAt ? `Mise à jour le ${new Date(p.scannedAt).toLocaleDateString('fr-FR')}` : '') : 'en attente'}</small></span>
-          <button className="linkbtn" onClick={() => { if (window.confirm?.(`Retirer « ${p?.title || id} » d’Écho ? (rien n’est supprimé sur YouTube)`) ?? true) removeLink(id); }}>Retirer</button>
+          <ConfirmButton className="linkbtn" label="Retirer" confirm="Retirer pour de bon ?" onConfirm={() => removeLink(id)} />
         </div>; })}
       </div>
       <button className="btn ghost" disabled={!!scanning} onClick={() => requestScan()}><Icon n="refresh" size={18} />{scanning ? `Mise à jour de « ${scanning.title} »…` : 'Actualiser toutes les playlists'}</button>
@@ -95,7 +106,7 @@ export function PlaylistView({ id }: { id: string }) {
     <div className="kicker">Créée dans Écho</div>
     <h1 className="title serif">{p.title}</h1>
     <Empty title="Playlist vide">Cherche un son (onglet Recherche), puis bouton ⋯ → « Ajouter à une playlist ».</Empty>
-    <div className="row center"><button className="btn ghost" onClick={() => { deleteMine(p.id); go({ name: 'playlists' }); }}>Supprimer la playlist</button></div>
+    <div className="row center"><ConfirmButton className="btn ghost" label="Supprimer la playlist" confirm="Confirmer la suppression" onConfirm={() => { deleteMine(p.id); go({ name: 'playlists' }); }} /></div>
   </div>;
   const m = playlistMood(p); const cover = coverOf(p);
   const ids = p.tracks.map((t) => t.id);
@@ -116,7 +127,7 @@ export function PlaylistView({ id }: { id: string }) {
           <button className="btn ghost" onClick={() => playList(ids, undefined, src, true)}><Icon n="shuffle" size={18} />Aléatoire</button>
           {isMine ? <>
             <button className="btn ghost" onClick={() => setEdit(true)}>Renommer</button>
-            <button className="btn ghost" onClick={() => { if (window.confirm(`Supprimer « ${p.title} » ?`)) { deleteMine(p.id); go({ name: 'playlists' }); } }}>Supprimer</button>
+            <ConfirmButton className="btn ghost" label="Supprimer" confirm="Confirmer la suppression" onConfirm={() => { deleteMine(p.id); go({ name: 'playlists' }); toast(`Playlist « ${p.title} » supprimée.`); }} />
           </> : <a className="btn ghost" href={`https://www.youtube.com/playlist?list=${p.id}`} target="_blank" rel="noreferrer"><Icon n="ext" size={18} />YouTube</a>}
         </div>
       </div>

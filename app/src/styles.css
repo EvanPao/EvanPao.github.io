@@ -61,6 +61,8 @@ a { color: inherit; text-decoration: none; }
 .btn.ghost { background: var(--card); color: var(--ink); border: 1px solid var(--cardline); }
 .btn.sm { height: 38px; padding: 0 14px; font-size: 14px; }
 .linkbtn { color: var(--soft); font-size: 13.5px; text-decoration: underline; text-underline-offset: 3px; padding: 8px 4px; }
+.linkbtn.danger, .btn.danger { color: #d93a2b; font-weight: 600; }
+.btn.danger { border-color: #d93a2b; }
 .toggle { display: flex; padding: 4px; gap: 2px; border-radius: 999px; background: var(--card); border: 1px solid var(--cardline); flex: none; }
 .toggle button { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--soft); }
 .toggle button.on { background: var(--ink); color: var(--bg); }
