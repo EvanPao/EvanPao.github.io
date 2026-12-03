@@ -7,7 +7,7 @@
 | Appareil | Comment |
 |---|---|
 | **iPhone** | Ouvre l'adresse de ton app (`https://evanpao.github.io`) dans **Safari**, puis Partager → **« Sur l'écran d'accueil »**. Écho s'ouvre ensuite comme une vraie app, sans le PC. |
-| **PC Windows** | Double-clique sur `Echo-1.0.0-Windows-portable.exe` (rien à installer). L'app ouvre la version en ligne : elle se met à jour toute seule (sans Internet, elle ouvre sa copie intégrée). La première fois, Windows peut afficher « Windows a protégé votre ordinateur » : clique sur **Informations complémentaires → Exécuter quand même** (l'app n'est pas signée, c'est normal pour une app perso). |
+| **PC Windows** | Télécharge [Echo-Windows-portable.exe](https://github.com/EvanPao/EvanPao.github.io/releases/latest/download/Echo-Windows-portable.exe) et double-clique dessus (rien à installer). Le contenu se met à jour tout seul, et l'app elle-même aussi (depuis la 1.1 : la nouvelle version s'installe quand tu quittes Écho). Mini-lecteur (Ctrl + M), notification à chaque son, boutons dans l'aperçu de la barre des tâches, liens `echo://sync` ouverts directement. La première fois, Windows peut afficher « Windows a protégé votre ordinateur » : clique sur **Informations complémentaires → Exécuter quand même** (l'app n'est pas signée, c'est normal pour une app perso). |
 | **iPhone, vraie app** | Sans pubs, en arrière-plan et sur l'écran verrouillé : installe `Echo.ipa` avec SideStore (gratuit, renouvellement tous les 7 jours depuis le téléphone). Guide pas à pas : `https://evanpao.github.io/iphone.html`. |
 | **N'importe quel navigateur** | La même adresse `https://evanpao.github.io` fonctionne aussi sur un ordinateur. |
 
@@ -98,3 +98,15 @@ node scripts/set-pin.cjs 1234   # change le code d'accès
 - `discover.links.json` liste les classements YouTube de la zone Découvrir.
 - `public/playlists.json` est le cache des morceaux (titres via oEmbed, liste via le lecteur officiel).
 - `src/lib/moods.ts` associe les artistes aux ambiances.
+
+
+## Nouveautés (décembre 2026)
+- **Mix du jour** sur l'accueil : tes sons les plus écoutés + des découvertes proches, refait chaque jour.
+- **Historique** (« Écoutés récemment », jour par jour) et **Bilan du mois** avec image à partager.
+- **Reprise** : à l'ouverture, le dernier son repart où tu l'avais laissé.
+- **Glisser pour réorganiser** la file d'attente et tes playlists (poignée à droite).
+- **Partager** un son ou une playlist (lien YouTube).
+- **Synchronisation** : le PC scanne le code de l'iPhone avec sa webcam ; ou « Envoyer mon code » depuis l'iPhone.
+- **Économie de données** (iPhone : seulement en 4G/5G).
+- **iPhone 1.8** : appui long sur l'icône (Reprendre, Mix du jour, Favoris, Rechercher), vibrations, icônes au choix.
+- **Raccourcis clavier** listés dans les Réglages (Espace, Ctrl + ←/→, ←/→, /, L, Ctrl + M).
