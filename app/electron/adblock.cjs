@@ -4,36 +4,38 @@
 const { session } = require('electron');
 
 const BLOCK = [
+  // exactement la même liste que l'app iPhone (qui enchaîne les sons sans attente)
   '*://*.doubleclick.net/*', '*://*.googlesyndication.com/*', '*://*.googleadservices.com/*', '*://*.adservice.google.com/*',
-  '*://*.youtube.com/pagead/*', '*://*.youtube.com/api/stats/ads*', '*://*.youtube-nocookie.com/pagead/*', '*://*.youtube-nocookie.com/api/stats/ads*',
-  // (ptracking et get_midroll ne sont plus bloqués : le lecteur pouvait rester bloqué en pause en les attendant)
+  '*://*.youtube.com/pagead/*', '*://*.youtube.com/api/stats/ads*', '*://*.youtube.com/get_midroll_*', '*://*.youtube.com/ptracking*',
+  '*://*.youtube-nocookie.com/pagead/*', '*://*.youtube-nocookie.com/api/stats/ads*',
 ];
 
+// Même méthode que l'app iPhone : toute pub est coupée, accélérée et envoyée à sa fin, tout de suite.
 const SKIPPER = `(() => {
   if (window.__echoSkip) return; window.__echoSkip = true;
+  let muted = false;
   const tick = () => {
-    const p = document.querySelector('.html5-video-player'); if (!p) return;
-    const v = p.querySelector('video');
-    // une vraie pub : classe « ad-showing » ET module de pub présent dans le lecteur
-    const ad = p.classList.contains('ad-showing') && !!p.querySelector('.ytp-ad-player-overlay, .ytp-ad-player-overlay-layout, .ytp-ad-text, .ytp-ad-preview-container, .video-ads .ytp-ad-module > *');
+    const p = document.querySelector('.html5-video-player'); const v = document.querySelector('video');
+    const ad = p && (p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting'));
     if (ad && v) {
-      if (!v.muted) { v.muted = true; v.__echoMuted = true; }
-      if (v.playbackRate !== 16) { v.playbackRate = 16; v.__echoFast = true; }
-      if (isFinite(v.duration) && v.duration > 0 && v.duration < 180) v.currentTime = v.duration;
+      if (!v.muted) { v.muted = true; muted = true; }
+      if (isFinite(v.duration) && v.duration > 0) v.currentTime = v.duration;
+      v.playbackRate = 16;
     } else if (v) {
-      // plus de pub : son et vitesse normale tout de suite (même si la vidéo a changé entre-temps)
-      if (v.__echoMuted) { v.muted = false; v.__echoMuted = false; }
-      if (v.__echoFast) { v.playbackRate = 1; v.__echoFast = false; }
-      // ceinture et bretelles : si le lecteur dit « son activé » mais que la vidéo est muette ou accélérée, on répare
-      try { if (v.muted && typeof p.isMuted === 'function' && !p.isMuted()) v.muted = false; } catch (e) {}
+      if (muted) { v.muted = false; v.playbackRate = 1; muted = false; }
+      // sécurité : hors pub, la vidéo ne reste jamais muette ou accélérée par erreur
+      try { if (v.muted && p && typeof p.isMuted === 'function' && !p.isMuted()) v.muted = false; } catch (e) {}
       if (v.playbackRate > 2) v.playbackRate = 1;
     }
     document.querySelectorAll('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, .ytp-ad-overlay-close-button').forEach((b) => b.click());
+    document.querySelectorAll('.ytp-ad-overlay-container, .ytp-ad-image-overlay').forEach((e) => { e.style.display = 'none'; });
   };
-  // réagit dès que le lecteur change d'état (pub qui commence / finit), plus une vérification régulière
-  const watch = () => { const p = document.querySelector('.html5-video-player'); if (p && !p.__echoObs) { p.__echoObs = true; new MutationObserver(tick).observe(p, { attributes: true, attributeFilter: ['class'], childList: true, subtree: true }); } };
-  setInterval(() => { watch(); tick(); }, 250);
-  document.addEventListener('loadedmetadata', tick, true);
+  setInterval(() => {
+    tick();
+    // réaction immédiate quand une pub commence ou finit (changement de classe du lecteur)
+    const p = document.querySelector('.html5-video-player');
+    if (p && !p.__echoObs) { p.__echoObs = true; new MutationObserver(tick).observe(p, { attributes: true, attributeFilter: ['class'] }); }
+  }, 250);
 })();`;
 
 function installAdBlock(win) {

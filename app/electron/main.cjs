@@ -24,9 +24,7 @@ ipcMain.on('echo-version', (e) => { e.returnValue = app.getVersion(); });
 // Écran noir quand la fenêtre revient (réduite, cachée près de l'horloge, derrière une autre) : bug connu de Chromium sous Windows
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
-// Grands écrans noirs sous Windows (changement de page, fenêtre qui revient) : vient de l'accélération graphique d'Electron
-// avec certains pilotes. Écho est une appli légère : l'affichage par le processeur est stable et suffit largement.
-app.disableHardwareAcceleration();
+// (l'accélération graphique reste activée : sans elle, chaque vidéo mettait beaucoup plus longtemps à démarrer)
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 // liens echo://sync#… (code de synchronisation envoyé depuis l'iPhone)
 if (process.platform === 'win32') { try { if (EXE) app.setAsDefaultProtocolClient('echo', EXE, []); else app.setAsDefaultProtocolClient('echo'); } catch { /* */ } }

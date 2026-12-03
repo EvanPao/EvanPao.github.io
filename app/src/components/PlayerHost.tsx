@@ -40,7 +40,7 @@ export function PlayerHost() {
         // iPhone : équivalent 480p (son de bonne qualité, démarrage rapide en 4G/5G, en voiture) ; PC : 720p.
         const dpr = window.devicePixelRatio || 1;
         // économie de données : équivalent 360p (son correct, beaucoup moins de données)
-        const ph = saving() ? 360 : (window as unknown as { echo?: { ios?: boolean } }).echo?.ios ? 480 : 720;
+        const ph = saving() ? 360 : 480; // comme l'iPhone : démarrage rapide de chaque son, même qualité audio
         const w = Math.max(200, Math.round(ph * 16 / 9 / dpr)), h = Math.max(200, Math.round(ph / dpr));
         Object.assign(el.style, { left: '0px', top: '0px', width: w + 'px', height: h + 'px', visibility: 'visible', opacity: '0', pointerEvents: 'none', zIndex: '-1' });
       }
