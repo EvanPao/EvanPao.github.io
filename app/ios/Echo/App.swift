@@ -101,11 +101,11 @@ final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavi
             if UIApplication.shared.supportsAlternateIcons { UIApplication.shared.setAlternateIconName(n.isEmpty ? nil : n) { _ in } }
             return
         }
-        if type == "shareText", let text = body["text"] as? String { present(activity([text])); return }
+        if type == "shareText", let text = body["text"] as? String { present(activity([text]), animated: true); return }
         if type == "shareImage", let name = body["name"] as? String, let data = body["data"] as? String,
            let b64 = data.components(separatedBy: ",").last, let bytes = Data(base64Encoded: b64) {
             let url = FileManager.default.temporaryDirectory.appendingPathComponent(name.replacingOccurrences(of: "/", with: "-"))
-            if (try? bytes.write(to: url)) != nil { present(activity([url])) }
+            if (try? bytes.write(to: url)) != nil { present(activity([url]), animated: true) }
             return
         }
         if type == "save", let name = body["name"] as? String, let text = body["text"] as? String { share(name: name, text: text); return }
