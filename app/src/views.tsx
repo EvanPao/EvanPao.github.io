@@ -8,6 +8,7 @@ import { MOODS, dominantMood } from './lib/moods';
 import { fold } from './lib/clean';
 import { addLink, playList, removeLink } from './lib/player';
 import { requestScan } from './scan';
+import { wakeHint, wakeLockSupported } from './lib/wake';
 
 function greeting() {
   const h = new Date().getHours();
@@ -38,6 +39,7 @@ export function Home() {
     <div className="sec-head"><h2>Mes playlists</h2><button className="linkbtn" onClick={() => go({ name: 'playlists' })}>Gérer</button></div>
     {playlists.length ? <div className="pl-row">{playlists.map((p) => <PlaylistCard key={p.id} p={p} />)}</div>
       : <Empty title="Chargement des playlists…">Première ouverture : Écho lit tes playlists avec le lecteur YouTube.</Empty>}
+    <TrendStrip />
     {history.length > 0 && <>
       <div className="sec-head"><h2>Récemment écoutés</h2></div>
       <div className="grid2">{history.slice(0, 8).map((id) => <TrackRow key={id} id={id} onPlay={() => playList(getState().history.slice(0, 40), id, { kind: 'track', title: 'Récemment écoutés' })} />)}</div>
@@ -70,7 +72,8 @@ export function Playlists() {
 }
 
 export function PlaylistView({ id }: { id: string }) {
-  const p = useStore((s) => s.playlists.find((x) => x.id === id));
+  const p = useStore((s) => s.playlists.find((x) => x.id === id) || s.discover.find((x) => x.id === id));
+  const isChart = useStore((s) => s.discover.some((x) => x.id === id));
   const curId = useStore((s) => s.queue[s.index]);
   const srcId = useStore((s) => s.source?.id);
   const [q, setQ] = useState('');
@@ -84,7 +87,7 @@ export function PlaylistView({ id }: { id: string }) {
     <div className="pl-head">
       <div className="pl-zone big"><Vinyl size={0} spin={srcId === p.id} />{cover && <Thumb id={cover} q="hqdefault" />}</div>
       <div>
-        <div className="kicker">Playlist · {p.tracks.length} titres</div>
+        <div className="kicker">{isChart ? 'Classement YouTube' : 'Playlist'} · {p.tracks.length} titres</div>
         <h1 className="title serif">{p.title}</h1>
         <div className="row"><MoodChip mood={m} onClick={() => setPick(!pick)} /><span className="soft small">{pick ? 'Choisis l’ambiance de la playlist :' : 'touche pour changer'}</span></div>
         {pick && <MoodPicker id={'pl:' + p.id} onDone={() => setPick(false)} />}
@@ -154,7 +157,7 @@ export function PlayerView({ tab, wide }: { tab?: 'queue' | 'lyrics'; wide: bool
         <span className="kicker">{source ? <>En lecture depuis <b>{source.title}</b></> : 'Lecteur'}</span>
       </div>
       <div className="deck"><div className="deck-vinyl"><Vinyl size={0} /></div><PlayerSlot className="pv-slot" /></div>
-      <div className="row" style={{ marginTop: 22 }}>{id && <MoodChip mood={m} auto={!getState().moodOverride[id]} />}<Viz bars={18} height={22} /></div>
+      <div className="row" style={{ marginTop: 22 }}>{id && <MoodChip mood={m} auto={!getState().moodOverride[id]} />}<Viz bars={18} height={22} />{wakeLockSupported() && <AwakeChip />}</div>
       <NowInfo big />
       <Progress />
       <Controls />
@@ -190,5 +193,77 @@ export function PhoneView() {
         <li>Écho marche ensuite tout seul sur le téléphone, <b>sans le PC</b>.</li>
       </ol>
     </div>
+  </div>;
+}
+
+function AwakeChip() {
+  const on = useStore((s) => s.keepAwake);
+  return <button className={'chip awake' + (on ? ' on' : '')} aria-pressed={on} title="Empêche l’écran de se mettre en veille pendant la lecture"
+    onClick={() => { setState({ keepAwake: !on }); wakeHint(!on); }}><Icon n="sun2" size={16} />Écran allumé</button>;
+}
+
+const chartDate = (p?: Playlist) => (p?.scannedAt ? new Date(p.scannedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : '');
+
+// Accueil : aperçu des tendances
+function TrendStrip() {
+  const top = useStore((s) => s.discover[0]);
+  if (!top || !top.tracks.length) return null;
+  const ids = top.tracks.map((t) => t.id);
+  const src = { kind: 'playlist' as const, id: top.id, title: top.title };
+  return <>
+    <div className="sec-head"><h2>Tendances du moment</h2><button className="linkbtn" onClick={() => go({ name: 'discover' })}>Tout voir</button></div>
+    <div className="trend-row">{top.tracks.slice(0, 10).map((t, i) => <button key={t.id} className="trend" onClick={() => playList(ids, t.id, src)} title={t.title}>
+      <span className="trend-img"><Thumb id={t.id} /><b className="rank">{i + 1}</b></span>
+      <span className="tt"><b>{t.title}</b><small>{t.author}</small></span>
+    </button>)}</div>
+  </>;
+}
+
+export function Discover() {
+  const charts = useStore((s) => s.discover);
+  const playlists = useStore((s) => s.playlists);
+  const history = useStore((s) => s.history);
+  const curId = useStore((s) => s.queue[s.index]);
+  const mine = useMemo(() => new Set(playlists.flatMap((p) => p.tracks.map((t) => t.id))), [playlists]);
+  // « Dans ton style » : morceaux des classements, pas encore dans tes playlists, dans tes ambiances préférées
+  const forYou = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const p of playlists) for (const t of p.tracks.slice(0, 80)) { const m = moodOf(t.id); counts[m] = (counts[m] || 0) + 1; }
+    for (const id of history.slice(0, 20)) { const m = moodOf(id); counts[m] = (counts[m] || 0) + 3; }
+    const fav = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([m]) => m);
+    const seen = new Set<string>(); const out: string[] = [];
+    for (const p of charts) for (const t of p.tracks) {
+      if (seen.has(t.id) || mine.has(t.id) || t.unavailable || !t.title || isBlocked(t.id)) continue;
+      seen.add(t.id); if (fav.includes(moodOf(t.id))) out.push(t.id);
+    }
+    return { ids: out.slice(0, 30), moods: fav };
+  }, [charts, playlists, history, mine]);
+  if (!charts.length) return <div className="view"><h1 className="title serif">Découvrir</h1>
+    <Empty title="Les tendances arrivent…">Les classements YouTube se chargent. Reviens dans un instant, ou vérifie ta connexion.</Empty></div>;
+  const top = charts[0];
+  const topIds = top.tracks.map((t) => t.id);
+  const topSrc = { kind: 'playlist' as const, id: top.id, title: top.title };
+  const fySrc = { kind: 'track' as const, title: 'Dans ton style' };
+  return <div className="view discover">
+    <div className="kicker">Classements officiels YouTube · mis à jour le {chartDate(top)}</div>
+    <h1 className="title serif">Découvrir</h1>
+    <p className="soft lead">Les sons qui montent en ce moment. Ils se renouvellent tout seuls chaque semaine.</p>
+
+    <div className="sec-head"><h2>{top.title}</h2><button className="linkbtn" onClick={() => go({ name: 'playlist', id: top.id })}>Voir les {top.tracks.length}</button></div>
+    <div className="row" style={{ margin: '0 0 14px' }}>
+      <button className="btn" onClick={() => playList(topIds, undefined, topSrc, false)}><Icon n="play" size={18} />Lire le top</button>
+      <button className="btn ghost" onClick={() => playList(topIds, undefined, topSrc, true)}><Icon n="shuffle" size={18} />Aléatoire</button>
+    </div>
+    <div className="list">{top.tracks.slice(0, 20).map((t, i) => <TrackRow key={t.id} id={t.id} num={i + 1} current={t.id === curId} onPlay={() => playList(topIds, t.id, topSrc)} />)}</div>
+
+    {forYou.ids.length > 0 && <>
+      <div className="sec-head"><h2>Dans ton style</h2><span className="soft small">{forYou.moods.map((m) => MOODS[m as keyof typeof MOODS].name).join(' · ')}</span></div>
+      <p className="soft small" style={{ marginTop: -6 }}>Des tendances qui ne sont pas encore dans tes playlists, dans les ambiances que tu écoutes le plus.</p>
+      <div className="row" style={{ margin: '0 0 14px' }}><button className="btn ghost" onClick={() => playList(forYou.ids, undefined, fySrc, false)}><Icon n="play" size={18} />Tout écouter</button></div>
+      <div className="grid2">{forYou.ids.slice(0, 12).map((id) => <TrackRow key={id} id={id} current={id === curId} onPlay={() => playList(forYou.ids, id, fySrc)} />)}</div>
+    </>}
+
+    <div className="sec-head"><h2>Tous les classements</h2></div>
+    <div className="pl-row wrap">{charts.map((p) => <PlaylistCard key={p.id} p={p} />)}</div>
   </div>;
 }

@@ -1,9 +1,10 @@
-// Version PC d'Écho : une fenêtre + le serveur local (qui sert aussi l'app au téléphone sur le Wi-Fi).
+// Version PC d'Écho : ouvre la version en ligne (toujours à jour). Sans Internet, ouvre la copie intégrée (serveur local).
 const { app, BrowserWindow, shell, globalShortcut, Menu, nativeImage } = require('electron');
 const path = require('path');
 const { start } = require('../server/server.cjs');
 
 let win = null;
+const ONLINE = 'https://evanpao.github.io/';
 const ICON = path.join(__dirname, '..', 'dist', 'icons', 'icon-512.png');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
@@ -19,9 +20,15 @@ async function createWindow() {
   });
   Menu.setApplicationMenu(null);
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
-  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(`http://localhost:${port}`)) { e.preventDefault(); shell.openExternal(url); } });
+  const LOCAL = `http://localhost:${port}/`;
+  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(LOCAL) && !url.startsWith(ONLINE)) { e.preventDefault(); shell.openExternal(url); } });
   win.on('page-title-updated', (e) => e.preventDefault());
-  await win.loadURL(`http://localhost:${port}/`);
+  // version en ligne d'abord (mises à jour automatiques), copie locale si pas d'Internet
+  let fellBack = false;
+  win.webContents.on('did-fail-load', (_e, code, _d, url, isMain) => {
+    if (isMain && !fellBack && url.startsWith(ONLINE) && code !== -3) { fellBack = true; win.loadURL(LOCAL); }
+  });
+  try { await win.loadURL(ONLINE); } catch { if (!fellBack) { fellBack = true; await win.loadURL(LOCAL); } }
   const send = (a) => win && win.webContents.send('echo-media', a);
   globalShortcut.register('MediaPlayPause', () => send('toggle'));
   globalShortcut.register('MediaNextTrack', () => send('next'));

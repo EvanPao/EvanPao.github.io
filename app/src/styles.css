@@ -297,3 +297,19 @@ main.solo { padding: 0 48px 48px; }
 .pad { display: grid; grid-template-columns: repeat(3, 76px); gap: 14px; }
 .pad button { width: 76px; height: 76px; border-radius: 50%; background: rgba(255,255,255,.08); font-size: 28px; font-weight: 400; display: grid; place-items: center; color: inherit; }
 .pad button:active { background: rgba(255,255,255,.2); }
+
+/* ---------- Découvrir ---------- */
+.lead { font-size: 16px; margin: 6px 0 0; max-width: 560px; }
+.trend-row { display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 6px 4px 14px; margin: 0 -4px; scrollbar-width: thin; }
+.trend { flex: 0 0 auto; width: 188px; display: flex; flex-direction: column; gap: 9px; text-align: left; scroll-snap-align: start; background: none; border: 0; padding: 0; color: inherit; cursor: pointer; }
+.trend-img { position: relative; display: block; border-radius: 16px; overflow: hidden; aspect-ratio: 16/9; box-shadow: 0 10px 30px -14px rgba(0,0,0,.45); transition: transform .25s ease; }
+.trend:hover .trend-img { transform: translateY(-3px); }
+.trend-img .thumb { width: 100%; height: 100%; }
+.trend .rank { position: absolute; left: 8px; bottom: 4px; font-family: 'Instrument Serif', serif; font-style: italic; font-size: 40px; line-height: 1; color: #fff; text-shadow: 0 2px 12px rgba(0,0,0,.55); }
+.trend .tt { display: flex; flex-direction: column; min-width: 0; }
+.trend .tt b { font-weight: 500; font-size: 14px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.trend .tt small { color: var(--soft); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app.narrow .trend { width: 156px; }
+.chip.awake { background: var(--card); color: var(--soft); cursor: pointer; border: 0; padding: 7px 13px; }
+.chip.awake::before { display: none; }
+.chip.awake.on { background: linear-gradient(135deg, var(--a), var(--b)); color: #fff; }

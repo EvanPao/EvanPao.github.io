@@ -18,13 +18,13 @@ const ARTISTS: [Mood, string[]][] = [
   ['rock', ['u2', 'ac/dc', 'acdc', 'aerosmith', 'kiss', 'david bowie', 'the verve', 'rolling stones', 'white stripes', 'the cure', 'måneskin', 'maneskin',
     'panic! at the disco', 'imagine dragons', 'x ambassadors', 'bonnie tyler', 'roy orbison', 'indochine', 'les rita mitsouko', 'gossip', 'the neighbourhood',
     'asaf avidan', 'coldplay', 'keane', 'elton john', 'genesis', 'misirlou', 'dick dale', 'fueled by ramen', 'legends never die', 'against the current', 'toto']],
-  ['rap', ['kendrick', 'drake', 'travis scott', 'metro boomin', 'young thug', '21 savage', '2pac', 'notorious b.i.g', 'snoop dogg', 'rick ross', 'lil baby', 'lil tecca',
+  ['rap', ['tiakola', 'mauvais djo', 'ninho', 'sdm', 'niska', 'timal', 'le crime', 'l2b', 'rnboi', 'jok\'air', 'damso', 'niro', 'vacra', 'gims', 'werenoi', 'jul', 'gazo', 'plk', 'sch', 'booba', 'pnl', 'nekfeu', 'orelsan', 'leto', 'zola', 'kaaris', 'koba lad', 'naps', 'soolking', 'heuss', 'hamza', 'favé', 'fave', 'kerchak', 'franglish', 'tayc', 'dadju', 'aya nakamura', 'genezio', 'rsko', 'theodora', 'la rvfleuze', 'zeu', 'zkr', 'tk 13', 'bouss', 'kendrick', 'drake', 'travis scott', 'metro boomin', 'young thug', '21 savage', '2pac', 'notorious b.i.g', 'snoop dogg', 'rick ross', 'lil baby', 'lil tecca',
     'playboi carti', 'rae sremmurd', 'rich the kid', 'trippie redd', 'juice wrld', 'xxxtentacion', 'post malone', 'tyler, the creator', 'freddie gibbs', 'mac miller',
     'coolio', 'outkast', 'grits', 'childish gambino', 'denzel', 'ferg', 'a$ap', 'offset', 'santan dave', 'jim legxacy', 'genesis owusu', 'kevin abstract', 'tobi lou', 'the alchemist',
     'pnl', 'ademo', 'damso', 'dinos', 'gazo', 'hamza', 'freeze corleone', 'josman', 'jok\'air', 'kekra', 'niro', 'népal', 'nepal', 'ridan', 'simba la rue', 'tiakola', 'zkr',
-    'green montana', '13 block', 'la rvfleuze', 'favé', 'fave', 'nuit incolore', 'alonzo', 'gims', 'menace santana', 'mous-k', 'skar-p', '666 armada', 'zamdane', 'gemitaiz',
+    'green montana', '13 block', 'la rvfleuze', 'favé', 'fave', 'fave', 'nuit incolore', 'alonzo', 'gims', 'menace santana', 'mous-k', 'skar-p', '666 armada', 'zamdane', 'gemitaiz',
     'hotel ugly', 'wil$on', 'yuzmv', 'theodort', 'pins & dimeh', 'rizzyserino', 'nafeesisboujee', 'dj paleface', 'flashback', 'weez', 'penomeco', '페노메코']],
-  ['soul', ['jill scott', 'spring summer feeling', 'sza', 'anderson .paak', 'masego', 'alex isley', 'bill withers', 'grover washington', 'curtis mayfield', 'lauryn hill',
+  ['soul', ['ronisia', 'lecya', 'jorja smith', 'jill scott', 'spring summer feeling', 'sza', 'anderson .paak', 'masego', 'alex isley', 'bill withers', 'grover washington', 'curtis mayfield', 'lauryn hill',
     'estelle', 'chris brown', 'bruno mars', 'jamiroquai', 'thundercat', 'kali uchis', 'aquarian dream', 'bobby mcferrin', 'george michael', 'careless whisper',
     'black party', 'soulchef', 'gloria gaynor', 'akon', 'd4vd', 'doja cat', 'pharrell', 'kyle davis', 'lsd', 'save me']],
   ['electro', ['daft punk', 'breakbot', 'ofenbach', 'calvin harris', 'klingande', 'surf mesa', 'tinlicker', 'helsloot', 'møme', 'mome', 'fkj', 'dabeull', 'depeche mode',
@@ -42,7 +42,7 @@ const ARTISTS: [Mood, string[]][] = [
 function norm(s: string) { return s.toLowerCase().replace(/vevo$/, '').replace(/ - topic$/, ''); }
 
 export function guessMood(title: string, author: string): Mood {
-  const t = norm(title), a = norm(author);
+  const t = norm(title || ''), a = norm(author || '');
   for (const [mood, keys] of ARTISTS) for (const k of keys) {
     if (k.length <= 3 ? new RegExp(`(^|[^a-z])${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z]|$)`).test(a + ' | ' + t) : (a.includes(k) || t.includes(k))) return mood;
   }

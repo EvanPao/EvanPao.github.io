@@ -21,7 +21,7 @@ jobs:
       - name: Relire les playlists et reconstruire
         working-directory: app
         run: |
-          npm ci --no-audit --no-fund
+          ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci --no-audit --no-fund
           NODE_PATH=$(npm root -g) node scripts/scan-playlists.cjs
           npm run build
       - name: Publier

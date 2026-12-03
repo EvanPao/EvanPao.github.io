@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { Icon, type IconName } from './components/Icons';
 import { PlayerHost, PlayerSlot } from './components/PlayerHost';
 import { Controls, MoodChip, NowInfo, Progress, ThemeToggle, Thumb, Vinyl, Wordmark } from './components/ui';
-import { Favorites, Home, PhoneView, PlayerView, PlaylistView, Playlists, Search } from './views';
+import { Discover, Favorites, Home, PhoneView, PlayerView, PlaylistView, Playlists, Search } from './views';
 import { ScanCard, requestScan } from './scan';
 import { getState, go, moodOf, setState, trackById, useStore, type Playlist } from './lib/store';
 import { MOODS } from './lib/moods';
@@ -10,6 +10,7 @@ import { thumbColor } from './lib/color';
 import { channelName } from './lib/clean';
 import { next, prev, seek, toggle } from './lib/player';
 import { getTime } from './lib/store';
+import { useWakeLock } from './lib/wake';
 
 function useWide() {
   const q = '(min-width: 1000px)';
@@ -40,11 +41,30 @@ async function boot() {
     const stale = links.filter((id) => { const p = merged.find((x) => x.id === id); return !p || !p.scannedAt || Date.now() - Date.parse(p.scannedAt) > 20 * 3600e3; });
     if (stale.length) setTimeout(() => stale.forEach((id) => requestScan(id)), 2500);
   } catch { /* hors ligne */ }
+  loadDiscover();
 }
 
-const NAV: { v: 'home' | 'playlists' | 'favorites' | 'search' | 'phone'; l: string; i: IconName }[] = [
-  { v: 'home', l: 'Accueil', i: 'home' }, { v: 'search', l: 'Recherche', i: 'search' }, { v: 'playlists', l: 'Playlists', i: 'disc' },
-  { v: 'favorites', l: 'Favoris', i: 'heart' }, { v: 'phone', l: 'Téléphone', i: 'phone' }];
+// Zone Découvrir : classements YouTube relus chaque jour par GitHub (public/discover.json)
+async function loadDiscover() {
+  try {
+    const r = await fetch('/discover.json', { cache: 'no-cache' });
+    if (!r.ok) return;
+    const discover: Playlist[] = (await r.json() as Playlist[]).map((p) => ({ ...p, tracks: p.tracks.filter((t) => t.title && !t.unavailable) }));
+    const s = getState();
+    // garde les infos des morceaux déjà écoutés ou aimés, même s'ils sortent du classement
+    const keep = new Set([...s.favorites, ...s.history, ...s.queue]);
+    const extra = { ...s.extra };
+    for (const p of s.discover) for (const t of p.tracks) if (keep.has(t.id) && t.title) extra[t.id] = t;
+    setState({ discover, extra });
+  } catch { /* hors ligne */ }
+}
+
+type NavKey = 'home' | 'discover' | 'playlists' | 'favorites' | 'search' | 'phone';
+const NAV: { v: NavKey; l: string; i: IconName }[] = [
+  { v: 'home', l: 'Accueil', i: 'home' }, { v: 'discover', l: 'Découvrir', i: 'spark' }, { v: 'search', l: 'Recherche', i: 'search' },
+  { v: 'playlists', l: 'Playlists', i: 'disc' }, { v: 'favorites', l: 'Favoris', i: 'heart' }, { v: 'phone', l: 'Téléphone', i: 'phone' }];
+// sur téléphone : pas d'onglet « Téléphone » (on y est déjà)
+const NAV_PHONE = NAV.filter((n) => n.v !== 'phone');
 
 function TopNav({ wide }: { wide: boolean }) {
   const view = useStore((s) => s.view);
@@ -96,7 +116,7 @@ function Dock() {
 
 function BottomNav() {
   const view = useStore((s) => s.view);
-  return <nav className="bottomnav">{NAV.map((n) => <button key={n.v} className={view.name === n.v || (n.v === 'playlists' && view.name === 'playlist') ? 'on' : ''}
+  return <nav className="bottomnav">{NAV_PHONE.map((n) => <button key={n.v} className={view.name === n.v || (n.v === 'playlists' && view.name === 'playlist') ? 'on' : ''}
     onClick={() => go(n.v === 'search' ? { name: 'search', q: '' } : ({ name: n.v } as never))}><Icon n={n.i} />{n.l}</button>)}</nav>;
 }
 
@@ -113,6 +133,7 @@ export default function App() {
   const [tc, setTc] = useState<string | null>(null);
   const m = id ? moodOf(id) : view.name === 'playlist' ? undefined : 'pop';
   useEffect(() => { boot(); }, []);
+  useWakeLock();
   useEffect(() => {
     const el = document.querySelector('.bottom') as HTMLElement | null;
     if (!el) return;
@@ -159,6 +180,7 @@ export default function App() {
     case 'favorites': main = <Favorites />; break;
     case 'search': main = <Search q={view.q} />; break;
     case 'phone': main = <PhoneView />; break;
+    case 'discover': main = <Discover />; break;
     case 'player': main = <PlayerView tab={view.tab ?? (wide ? 'queue' : undefined)} wide={wide} />; break;
   }
   return <div className={`app ${night ? 'night' : 'day'} ${wide ? 'wide' : 'narrow'} ${isPlayer ? 'is-player' : ''}`} style={style}>

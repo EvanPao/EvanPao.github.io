@@ -8,10 +8,13 @@ export type Repeat = 'off' | 'all' | 'one';
 export type ThemePref = 'auto' | 'day' | 'night';
 export type View =
   | { name: 'home' } | { name: 'playlists' } | { name: 'playlist'; id: string } | { name: 'favorites' }
-  | { name: 'search'; q: string } | { name: 'player'; tab?: 'queue' | 'lyrics' } | { name: 'phone' };
+  | { name: 'search'; q: string } | { name: 'player'; tab?: 'queue' | 'lyrics' } | { name: 'phone' } | { name: 'discover' };
 
 export type State = {
   playlists: Playlist[];
+  discover: Playlist[];            // classements YouTube (zone Découvrir)
+  keepAwake: boolean;
+  extra: Record<string, Track>;    // morceaux écoutés/aimés venant de Découvrir (gardés s'ils sortent du classement)              // garder l'écran allumé pendant la lecture
   links: string[];                 // identifiants de playlists suivies
   queue: string[]; index: number; base: string[];  // base = ordre d'origine (pour annuler l'aléatoire)
   source: { kind: 'playlist' | 'favorites' | 'search' | 'track'; id?: string; title: string } | null;
@@ -29,7 +32,7 @@ export type State = {
 };
 
 const LS = 'echo:v1:';
-const persisted: (keyof State)[] = ['links', 'favorites', 'moodOverride', 'blocked', 'history', 'pasted', 'theme', 'shuffle', 'repeat', 'queue', 'index', 'base', 'source'];
+const persisted: (keyof State)[] = ['links', 'favorites', 'moodOverride', 'blocked', 'history', 'pasted', 'theme', 'keepAwake', 'extra', 'shuffle', 'repeat', 'queue', 'index', 'base', 'source'];
 
 function load<T>(k: string, d: T): T {
   try { const v = localStorage.getItem(LS + k); return v ? (JSON.parse(v) as T) : d; } catch { return d; }
@@ -37,6 +40,7 @@ function load<T>(k: string, d: T): T {
 
 let state: State = {
   playlists: load('playlists', []),
+  discover: load('discover', []), keepAwake: load('keepAwake', false), extra: load('extra', {}),
   links: load('links', []),
   queue: load('queue', []), index: load('index', 0), base: load('base', []),
   source: load('source', null),
@@ -53,7 +57,7 @@ export function setState(patch: Partial<State> | ((s: State) => Partial<State>))
   state = { ...state, ...p };
   for (const k of Object.keys(p) as (keyof State)[]) {
     if (persisted.includes(k)) try { localStorage.setItem(LS + k, JSON.stringify(state[k])); } catch { /* stockage indisponible */ }
-    if (k === 'playlists') try { localStorage.setItem(LS + 'playlists', JSON.stringify(state.playlists)); } catch { /* trop gros */ }
+    if (k === 'playlists' || k === 'discover') try { localStorage.setItem(LS + k, JSON.stringify(state[k])); } catch { /* trop gros */ }
   }
   subs.forEach((f) => f());
 }
@@ -70,14 +74,14 @@ export const getTime = () => time;
 
 // ---------- Sélecteurs ----------
 const trackIndex = new Map<string, Track>();
-let indexedFor: Playlist[] | null = null;
+let indexedFor: [Playlist[], Playlist[]] | null = null;
 export function trackById(id: string): Track | undefined {
-  if (indexedFor !== state.playlists) {
+  if (!indexedFor || indexedFor[0] !== state.playlists || indexedFor[1] !== state.discover) {
     trackIndex.clear();
-    for (const p of state.playlists) for (const t of p.tracks) if (!trackIndex.has(t.id)) trackIndex.set(t.id, t);
-    indexedFor = state.playlists;
+    for (const p of [...state.playlists, ...state.discover]) for (const t of p.tracks) if (!trackIndex.has(t.id)) trackIndex.set(t.id, t);
+    indexedFor = [state.playlists, state.discover];
   }
-  return trackIndex.get(id);
+  return trackIndex.get(id) || state.extra[id];
 }
 export function moodOf(id: string | undefined): Mood {
   if (!id) return 'pop';

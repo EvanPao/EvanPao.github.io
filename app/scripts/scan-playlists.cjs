@@ -7,8 +7,11 @@ const path = require('path');
 const { chromium } = require('playwright');
 const { readFeed, oembed } = require('../server/youtube.cjs');
 
-const LINKS = require('../playlists.links.json');
-const OUT = path.join(__dirname, '..', 'public', 'playlists.json');
+// Deux listes : tes playlists (public/playlists.json) et les classements YouTube de la zone Découvrir (public/discover.json).
+const JOBS = [
+  { out: path.join(__dirname, '..', 'public', 'playlists.json'), items: require('../playlists.links.json').map((l) => ({ id: new URL(l).searchParams.get('list') })) },
+  { out: path.join(__dirname, '..', 'public', 'discover.json'), items: require('../discover.links.json') },
+];
 
 const PAGE = `<!DOCTYPE html><html><body><script>
 window.probe = (list, seeds) => new Promise(res => {
@@ -36,11 +39,13 @@ async function pool(items, n, fn) { const out = []; let i = 0;
   const url = `http://localhost:${srv.address().port}/`;
   const browser = await chromium.launch(); const page = await browser.newPage();
   await page.goto(url); await page.waitForFunction('window.YT && YT.Player', null, { timeout: 30000 });
+  for (const { out: OUT, items } of JOBS) {
+  const before = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : [];
   const result = [];
-  for (const link of LINKS) {
-    const id = new URL(link).searchParams.get('list');
+  for (const item of items) {
+    const id = item.id;
     const feed = await readFeed(id);
-    const prev = (fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : []).find(p => p.id === id);
+    const prev = before.find(p => p.id === id);
     const seeds = [prev && prev.seed, ...feed.videos.map(v => v.id)].filter(Boolean);
     const { ids, seed } = await page.evaluate(([l, s]) => window.probe(l, s), [id, seeds]);
     if (!ids.length && prev) { console.log(`${id} : lecture impossible, ancienne liste conservée`); result.push(prev); continue; }
@@ -50,9 +55,10 @@ async function pool(items, n, fn) { const out = []; let i = 0;
       if (known.has(vid) && known.get(vid).title) return known.get(vid);
       const o = await oembed(vid); return o ? { id: vid, title: o.title, author: o.author_name } : { id: vid, title: null, author: null, unavailable: true };
     }));
-    result.push({ id, title: feed.title || (prev && prev.title) || id, author: feed.author, seed, tracks, scannedAt: new Date().toISOString() });
+    result.push({ id, title: item.title || feed.title || (prev && prev.title) || id, author: feed.author, seed, tracks, scannedAt: new Date().toISOString() });
   }
   fs.writeFileSync(OUT, JSON.stringify(result, null, 1));
   console.log('écrit', OUT);
+  }
   await browser.close(); srv.close();
 })();

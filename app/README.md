@@ -7,8 +7,10 @@
 | Appareil | Comment |
 |---|---|
 | **iPhone** | Ouvre l'adresse de ton app (`https://evanpao.github.io`) dans **Safari**, puis Partager → **« Sur l'écran d'accueil »**. Écho s'ouvre ensuite comme une vraie app, sans le PC. |
-| **PC Windows** | Double-clique sur `Echo-1.0.0-Windows-portable.exe` (rien à installer). La première fois, Windows peut afficher « Windows a protégé votre ordinateur » : clique sur **Informations complémentaires → Exécuter quand même** (l'app n'est pas signée, c'est normal pour une app perso). |
+| **PC Windows** | Double-clique sur `Echo-1.0.0-Windows-portable.exe` (rien à installer). L'app ouvre la version en ligne : elle se met à jour toute seule (sans Internet, elle ouvre sa copie intégrée). La première fois, Windows peut afficher « Windows a protégé votre ordinateur » : clique sur **Informations complémentaires → Exécuter quand même** (l'app n'est pas signée, c'est normal pour une app perso). |
 | **N'importe quel navigateur** | La même adresse `https://evanpao.github.io` fonctionne aussi sur un ordinateur. |
+
+**Mises à jour :** sur iPhone comme sur PC, Écho se met à jour tout seul à chaque ouverture. Rien à réinstaller.
 
 **Code d'accès :** la version en ligne demande un code à 4 chiffres, une seule fois par appareil. L'app PC ne le demande pas.
 
@@ -24,6 +26,9 @@
 - **Mes playlists :**
   - ajouter une playlist en collant son lien ;
   - « Actualiser » pour relire les playlists depuis YouTube.
+- **Découvrir :** les sons tendance du moment, tirés des classements officiels YouTube (Top titres France, Top clips France, Top titres Monde), relus chaque jour.
+  - « Tendances du moment » sur l'accueil ;
+  - « Dans ton style » : les tendances qui ne sont pas encore dans tes playlists, dans les ambiances que tu écoutes le plus.
 - **Favoris :** le cœur ♡ sur chaque morceau, et une page Favoris.
 - **Recherche :** dans tes playlists, par titre, artiste ou ambiance (« rap », « jazz »…).
 - **Paroles :**
@@ -35,14 +40,19 @@
   - pour une playlist : touche sa pastille d'ambiance.
 - **Mode jour / nuit / automatique :** les 3 boutons en haut à droite.
 - **Visualiseur :** le disque tourne et les barres bougent pendant la lecture.
+- **Écran allumé :** dans le lecteur, le bouton « Écran allumé » empêche l'écran de se mettre en veille pendant la lecture (pratique en voiture ou sur une enceinte).
 
 ## Limites connues (dues à YouTube et aux téléphones)
 
 - **Écran verrouillé / app en arrière-plan :**
   - sur iPhone, la musique s'arrête quand tu verrouilles l'écran ou quittes l'app ;
-  - c'est une règle d'iOS pour les lecteurs vidéo intégrés, aucune app web ne peut la contourner sans enfreindre les règles de YouTube.
+  - c'est une règle d'iOS pour les lecteurs vidéo intégrés, aucune app web ne peut la contourner sans enfreindre les règles de YouTube ;
+  - solution dans Écho : le bouton **« Écran allumé »** garde l'écran actif (baisse la luminosité pour économiser la batterie) ;
+  - la seule écoute écran verrouillé autorisée par YouTube est celle de l'abonnement YouTube Premium, dans l'app YouTube Music ou YouTube.
 - **Lecture automatique :** sur iPhone, le premier morceau se lance d'un appui sur ▶ ; ensuite, les morceaux s'enchaînent seuls.
-- **Pubs :** le lecteur YouTube peut afficher les publicités prévues par YouTube. Écho ne les bloque pas.
+- **Pubs :** le lecteur YouTube peut afficher les publicités prévues par YouTube.
+  - Écho ne les bloque pas : bloquer les pubs dans le lecteur officiel est interdit par les règles de YouTube ;
+  - la seule façon autorisée de ne plus en avoir est l'abonnement **YouTube Premium** ; elles disparaissent alors dans le lecteur quand le navigateur est connecté au compte YouTube Premium (pas vérifié dans l'app installée sur l'écran d'accueil de l'iPhone).
 - **Morceaux refusés :** certains clips (souvent les chaînes VEVO ou de labels) interdisent la lecture hors de YouTube.
   - Écho passe alors automatiquement au suivant et marque le morceau « lisible seulement sur YouTube » ;
   - ce refus est oublié au bout de 3 jours, et un clic direct sur le morceau retente toujours sa lecture.
@@ -65,10 +75,11 @@ npm run build        # version web dans dist/
 npm start            # sert dist/ sur le réseau local (port 4321)
 npm run desktop      # lance l'app PC (Electron)
 npm run dist:win     # fabrique l'exe Windows dans release/
-npm run scan         # relit les playlists de playlists.links.json -> public/playlists.json
+npm run scan         # relit playlists.links.json -> public/playlists.json et discover.links.json -> public/discover.json
 node scripts/set-pin.cjs 1234   # change le code d'accès
 ```
 
 - `playlists.links.json` contient les liens de tes playlists.
+- `discover.links.json` liste les classements YouTube de la zone Découvrir.
 - `public/playlists.json` est le cache des morceaux (titres via oEmbed, liste via le lecteur officiel).
 - `src/lib/moods.ts` associe les artistes aux ambiances.
