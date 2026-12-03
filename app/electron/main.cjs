@@ -14,7 +14,10 @@ let mini = null, prefs = { notify: true }, update = null, lastNotified = '';
 const REPO = 'EvanPao/EvanPao.github.io';
 const EXE = process.env.PORTABLE_EXECUTABLE_FILE || '';
 const IC = (n) => nativeImage.createFromPath(path.join(__dirname, 'icons', n + '.png'));
-app.setAppUserModelId('app.echo.player');
+// identifiant neuf : Windows gardait en mémoire l'icône Electron associée à l'ancien
+const AUMID = 'Echo.Musique.PC';
+app.setAppUserModelId(AUMID);
+const ICO = path.join(process.resourcesPath || '', 'icon.ico');
 // La page demande la version dès son ouverture (appel bloquant) : la réponse doit exister AVANT la fenêtre,
 // sinon la page reste figée sur un écran noir.
 ipcMain.on('echo-version', (e) => { e.returnValue = app.getVersion(); });
@@ -50,10 +53,15 @@ async function createWindow() {
     width: 1440, height: 920, minWidth: 380, minHeight: 600,
     title: 'Écho', backgroundColor: '#0b0a0e', autoHideMenuBar: true, show: false,
     ...(process.platform === 'win32' ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#0b0a0e', symbolColor: '#f3efe9', height: 36 } } : {}),
-    icon: nativeImage.createFromPath(ICON),
+    icon: fs.existsSync(ICO) ? ICO : nativeImage.createFromPath(ICON),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, backgroundThrottling: false },
   });
   Menu.setApplicationMenu(null);
+  // icône de la barre des tâches : donnée directement à Windows (fichier .ico à côté de l'app)
+  if (process.platform === 'win32') {
+    try { win.setAppDetails({ appId: AUMID, appIconPath: fs.existsSync(ICO) ? ICO : (EXE || process.execPath), appIconIndex: 0, relaunchCommand: EXE ? `"${EXE}"` : undefined, relaunchDisplayName: 'Écho' }); } catch { /* */ }
+    try { if (fs.existsSync(ICO)) win.setIcon(ICO); } catch { /* */ }
+  }
   installAdBlock(win);
   // Écho ne télécharge jamais rien depuis Internet : seule la sauvegarde créée dans Réglages (fichier local) est autorisée
   win.webContents.session.on('will-download', (e, item) => { if (!/^(blob|data):/i.test(item.getURL())) { e.preventDefault(); item.cancel(); } });

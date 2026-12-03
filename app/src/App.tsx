@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Component, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { haptic, morph } from './lib/feel';
 import { History, RecapView, playDailyMix } from './views3';
 import { Icon, type IconName } from './components/Icons';
@@ -150,6 +150,23 @@ function BottomNav() {
     onClick={() => go(n.v === 'search' ? { name: 'search', q: '' } : ({ name: n.v } as never))}><Icon n={n.i} />{n.l}</button>)}</nav>;
 }
 
+// Si un écran plante : on affiche l'erreur (au lieu d'un écran vide) et un bouton pour revenir à l'accueil
+class Guard extends Component<{ children: ReactNode }, { err: Error | null }> {
+  state = { err: null as Error | null };
+  static getDerivedStateFromError(err: Error) { return { err }; }
+  componentDidCatch(err: Error) {
+    try { localStorage.setItem('echo:v1:lastError', `${new Date().toISOString()} ${getState().view.name} ${err?.stack || err}`.slice(0, 4000)); } catch { /* */ }
+  }
+  render() {
+    if (!this.state.err) return this.props.children;
+    return <div className="view"><div className="empty">
+      <div className="serif empty-title">Oups, cet écran a planté.</div>
+      <p className="soft small" style={{ userSelect: 'text', maxWidth: 640, margin: '10px auto', wordBreak: 'break-word' }}>{String(this.state.err?.message || this.state.err)}</p>
+      <button className="btn" style={{ marginTop: 14 }} onClick={() => go({ name: 'home' })}>Retour à l’accueil</button>
+    </div></div>;
+  }
+}
+
 function Toast() {
   const t = useStore((s) => s.toast);
   return <div className={'toast' + (t ? ' show' : '')} role="status">{t?.text}</div>;
@@ -277,12 +294,12 @@ export default function App() {
     <div className="layer">
       {desk ? <>
         <Sidebar />
-        <main className="desk-main">{view.name !== 'player' && <DeskTop onPalette={() => setPalette(true)} />}{main}</main>
+        <main className="desk-main">{view.name !== 'player' && view.name !== 'search' && <DeskTop onPalette={() => setPalette(true)} />}<Guard key={view.name}>{main}</Guard></main>
         <PlayBar />
         {view.name !== 'player' && id && <FloatPlayer onOpen={() => go({ name: 'player' })} />}
       </> : <>
         {!isPlayer && <TopNav wide={false} />}
-        <main className="solo">{main}</main>
+        <main className="solo"><Guard key={view.name}>{main}</Guard></main>
         {!isPlayer && <div className="bottom">{id && <Dock />}<BottomNav /></div>}
         {!isPlayer && id && <FloatPlayer onOpen={() => go({ name: 'player' })} />}
       </>}
