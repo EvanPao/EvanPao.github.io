@@ -31,24 +31,31 @@ export async function mountPlayer(el: HTMLElement) {
   // Reprise : le dernier son repart là où tu l'avais laissé
   const pos = savedPos();
   if (first && pos && pos.i === first && pos.t > 5) { opts.playerVars.start = Math.floor(pos.t); setTime(pos.t, pos.d || 0); }
-  player = new YT.Player(target, { ...opts,
+  const make = (tg: HTMLElement, o: any) => { const p: any = new YT.Player(tg, { ...o,
     events: {
       onReady: () => {
+        p.__ready = true;
+        if (p !== player) { try { p.getIframe().style.cssText += ';position:absolute;left:0;top:0'; } catch { /* */ } return; }
         setState({ ready: true }); applyVolume();
         if (pendingId) { const id = pendingId; pendingId = null; player.loadVideoById(id); armWatch(id); }
+        // PC : un second lecteur, muet, prépare le son suivant pour qu'il démarre tout de suite
+        if (PRE && !spare) setTimeout(() => { if (spare) return; const t2 = document.createElement('div'); el.appendChild(t2); spare = make(t2, { width: '100%', height: '100%', playerVars: { ...opts.playerVars, start: undefined } }); }, 1500);
       },
       onStateChange: (e: any) => {
         const st = e.data;
+        if (p !== player) { if (st === 1) { try { p.pauseVideo(); } catch { /* */ } } return; } // le lecteur de réserve charge puis attend
         if (st === 1) { setState({ playing: true }); logStart(); retried = ''; applyVolume(); }
         if (st === 2 && wantPlay && Date.now() - wantPlay > 1500) { wantPlay = 0; clearTimeout(watch); } // vraie pause
         if (st === 2 || st === 0 || st === -1 || st === 5) setState({ playing: false });
         if (st === 0) onEnded();
       },
-      onError: (e: any) => onError(e.data),
+      onError: (e: any) => { if (p !== player) { spareId = ''; return; } onError(e.data); },
     },
-  });
-  clearInterval(timer);
+  }); return p; };
+  player = make(target, opts);
+  clearInterval(timer); let ticks = 0;
   timer = window.setInterval(() => {
+    if (PRE && ++ticks % 6 === 0) preload();
     if (player?.getCurrentTime) setTime(player.getCurrentTime() || 0, player.getDuration() || 0);
     if (getState().playing) { pendingSec += 0.25; if (Date.now() - lastFlush > 20000) flushLog(); if (Date.now() - lastPos > 4000) savePos(); }
   }, 250);
@@ -95,11 +102,44 @@ function loadNow(id: string) {
   const go = () => {
     if (getState().queue[getState().index] !== id) return;
     lastLoad = Date.now();
+    hoverId = '';
+    const sw = takeSpare(id); if (sw) { armWatch(id); return; }
     if (player?.loadVideoById && getState().ready) { player.loadVideoById(id); armWatch(id); } else pendingId = id;
   };
   // un clic isolé charge tout de suite (indispensable sur iPhone) ; une rafale n'envoie que le dernier
   if (Date.now() - lastLoad > 450) go(); else { lastLoad = Date.now(); loadTimer = window.setTimeout(go, 220); }
 }
+
+// ---------- PC : le son suivant (ou celui que la souris survole) est chargé à l'avance dans un second lecteur muet ----------
+const PRE = !!(window as unknown as { echo?: { pc?: boolean } }).echo?.pc;
+let spare: any = null; let spareId = ''; let hoverId = ''; let hoverTimer: number | undefined;
+function preload() {
+  if (!PRE || !spare?.__ready || !player?.getPlayerState) return;
+  const s = getState(); const cur = s.queue[s.index];
+  let id = hoverId;
+  if (!id) { if (player.getPlayerState() !== 1 || s.repeat === 'one') return; const i = step(s.index, 1, true); id = i === null ? '' : s.queue[i]; }
+  if (!id || id === cur || id === spareId) return;
+  spareId = id;
+  try { spare.mute(); spare.loadVideoById(id); } catch { spareId = ''; }
+}
+// le son demandé est déjà prêt dans le lecteur de réserve : on échange les deux lecteurs, il part tout de suite
+function takeSpare(id: string): boolean {
+  if (!PRE || !spare?.__ready || spareId !== id || !getState().ready) return false;
+  let st = -1; try { st = spare.getPlayerState(); } catch { return false; }
+  if (st !== 1 && st !== 2 && st !== 3) return false;
+  const old = player; player = spare; spare = old; spareId = '';
+  try { old.stopVideo(); } catch { /* */ }
+  applyVolume(); try { player.playVideo(); } catch { /* */ }
+  return true;
+}
+// survol d'un morceau (PC) : on le prépare, un clic le lance alors sans attente
+export function prewarm(id: string | null) {
+  if (!PRE) return;
+  clearTimeout(hoverTimer);
+  if (!id) { hoverId = ''; return; }
+  hoverTimer = window.setTimeout(() => { hoverId = id; preload(); }, 160);
+}
+
 // Filet de sécurité : si le son ne démarre pas, on relance (lecture, puis rechargement à l'endroit où il en était)
 function armWatch(id: string) {
   wantPlay = Date.now(); clearTimeout(watch);
