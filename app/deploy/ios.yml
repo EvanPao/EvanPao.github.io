@@ -1,0 +1,35 @@
+# Fabrique l'app iPhone (Echo.ipa, non signée : SideStore la signe à l'installation).
+name: App iPhone
+on:
+  workflow_dispatch:
+  push:
+    paths: ['app/ios/**', '.github/workflows/ios.yml']
+permissions:
+  contents: write
+concurrency: { group: ios, cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Outils
+        run: brew install xcodegen
+      - name: Fabriquer
+        working-directory: app/ios
+        run: |
+          xcodegen generate
+          xcodebuild -project Echo.xcodeproj -target Echo -configuration Release -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -40
+          test -d build/Release-iphoneos/Echo.app
+          rm -rf Payload && mkdir Payload && cp -R build/Release-iphoneos/Echo.app Payload/
+          zip -qry Echo.ipa Payload
+          ls -la Echo.ipa
+      - name: Publier
+        run: |
+          cp app/ios/Echo.ipa /tmp/Echo.ipa
+          git config user.name "echo-bot"
+          git config user.email "echo-bot@users.noreply.github.com"
+          git pull --rebase origin main
+          cp /tmp/Echo.ipa Echo.ipa
+          git add Echo.ipa
+          git diff --cached --quiet || (git commit -m "App iPhone : nouvelle version" && git push)

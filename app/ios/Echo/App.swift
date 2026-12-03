@@ -1,0 +1,218 @@
+// Écho pour iPhone : la version en ligne d'Écho dans une vraie app,
+// avec bloqueur de pubs, lecture en arrière-plan et commandes sur l'écran verrouillé.
+import UIKit
+import WebKit
+import AVFoundation
+import MediaPlayer
+
+@main
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    var window: UIWindow?
+
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .default, options: [])
+        try? session.setActive(true)
+        window = UIWindow(frame: UIScreen.main.bounds)
+        window?.rootViewController = EchoViewController()
+        window?.makeKeyAndVisible()
+        return true
+    }
+}
+
+final class EchoViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
+    private let site = URL(string: "https://evanpao.github.io/")!
+    private var web: WKWebView!
+    private var playerFrame: WKFrameInfo?
+    private var playing = false
+    private var wantPlaying = false
+    private var nowTitle = "", nowArtist = "", nowId = ""
+    private var artwork: MPMediaItemArtwork?
+    private var artworkId = ""
+
+    override func loadView() {
+        let cfg = WKWebViewConfiguration()
+        cfg.allowsInlineMediaPlayback = true
+        cfg.allowsAirPlayForMediaPlayback = true
+        cfg.allowsPictureInPictureMediaPlayback = true
+        cfg.mediaTypesRequiringUserActionForPlayback = []
+        cfg.websiteDataStore = .default()
+        let uc = cfg.userContentController
+        uc.add(WeakHandler(self), name: "echo")
+        uc.addUserScript(WKUserScript(source: Scripts.bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        uc.addUserScript(WKUserScript(source: Scripts.frame, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        uc.addUserScript(WKUserScript(source: Scripts.frame, injectionTime: .atDocumentEnd, forMainFrameOnly: false))
+
+        web = WKWebView(frame: .zero, configuration: cfg)
+        web.navigationDelegate = self
+        web.uiDelegate = self
+        web.isOpaque = false
+        web.backgroundColor = .systemBackground
+        web.scrollView.backgroundColor = .systemBackground
+        web.scrollView.contentInsetAdjustmentBehavior = .never
+        web.allowsBackForwardNavigationGestures = false
+        if #available(iOS 16.4, *) { web.isInspectable = true }
+        view = web
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        setupRemote()
+        let nc = NotificationCenter.default
+        nc.addObserver(self, selector: #selector(wentBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
+        nc.addObserver(self, selector: #selector(wentBackground), name: UIApplication.willResignActiveNotification, object: nil)
+        nc.addObserver(self, selector: #selector(audioInterrupted(_:)), name: AVAudioSession.interruptionNotification, object: nil)
+        WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "echo-ads", encodedContentRuleList: Scripts.rules) { [weak self] list, _ in
+            guard let self = self else { return }
+            if let list = list { self.web.configuration.userContentController.add(list) }
+            self.web.load(URLRequest(url: self.site))
+        }
+    }
+
+    // MARK: messages de la page
+    func userContentController(_ uc: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
+        if type == "frame" { playerFrame = message.frameInfo; return }
+        if type == "state" {
+            playing = body["playing"] as? Bool ?? false
+            // en premier plan, l'état voulu suit celui de la page ; en arrière-plan, une pause imposée par iOS ne compte pas
+            if UIApplication.shared.applicationState == .active { wantPlaying = playing }
+            nowTitle = body["title"] as? String ?? ""
+            nowArtist = body["artist"] as? String ?? ""
+            nowId = body["id"] as? String ?? ""
+            updateNowPlaying()
+            if !playing && wantPlaying && UIApplication.shared.applicationState != .active { resume(after: [0.2, 0.8]) }
+        }
+    }
+
+    // MARK: arrière-plan
+    @objc private func wentBackground() {
+        guard wantPlaying else { return }
+        try? AVAudioSession.sharedInstance().setActive(true)
+        resume(after: [0.3, 1.0, 2.0, 4.0])
+    }
+
+    @objc private func audioInterrupted(_ n: Notification) {
+        guard let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+        if type == .began { wantPlaying = false; return }
+        if let o = n.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt, AVAudioSession.InterruptionOptions(rawValue: o).contains(.shouldResume) {
+            wantPlaying = true; try? AVAudioSession.sharedInstance().setActive(true); resume(after: [0.3, 1.0])
+        }
+    }
+
+    private func resume(after delays: [Double]) {
+        for d in delays {
+            DispatchQueue.main.asyncAfter(deadline: .now() + d) { [weak self] in
+                guard let self = self, self.wantPlaying, !self.playing || UIApplication.shared.applicationState != .active else { return }
+                self.inPlayer("window.__echoPlay && window.__echoPlay()")
+            }
+        }
+    }
+
+    private func inPlayer(_ js: String) {
+        if let f = playerFrame { web.evaluateJavaScript(js, in: f, in: .page) { _ in } }
+    }
+
+    private func page(_ js: String) { web.evaluateJavaScript(js) { _, _ in } }
+
+    // MARK: écran verrouillé / centre de contrôle
+    private func setupRemote() {
+        UIApplication.shared.beginReceivingRemoteControlEvents()
+        let c = MPRemoteCommandCenter.shared()
+        c.playCommand.addTarget { [weak self] _ in
+            guard let self = self else { return .commandFailed }
+            self.wantPlaying = true
+            if UIApplication.shared.applicationState == .active { if !self.playing { self.page("window.__echoMedia('toggle')") } }
+            else { self.inPlayer("window.__echoPlay && window.__echoPlay()") }
+            return .success
+        }
+        c.pauseCommand.addTarget { [weak self] _ in
+            guard let self = self else { return .commandFailed }
+            self.wantPlaying = false
+            if UIApplication.shared.applicationState == .active { if self.playing { self.page("window.__echoMedia('toggle')") } }
+            else { self.inPlayer("window.__echoPause && window.__echoPause()") }
+            return .success
+        }
+        c.togglePlayPauseCommand.addTarget { [weak self] _ in
+            guard let self = self else { return .commandFailed }
+            self.wantPlaying = !self.playing
+            self.page("window.__echoMedia('toggle')")
+            return .success
+        }
+        c.nextTrackCommand.addTarget { [weak self] _ in self?.wantPlaying = true; self?.page("window.__echoMedia('next')"); return .success }
+        c.previousTrackCommand.addTarget { [weak self] _ in self?.wantPlaying = true; self?.page("window.__echoMedia('prev')"); return .success }
+    }
+
+    private func updateNowPlaying() {
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: nowTitle.isEmpty ? "Écho" : nowTitle,
+            MPMediaItemPropertyArtist: nowArtist.isEmpty ? "Écho" : nowArtist,
+            MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0,
+        ]
+        if let a = artwork, artworkId == nowId { info[MPMediaItemPropertyArtwork] = a }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        if !nowId.isEmpty && artworkId != nowId { loadArtwork(nowId) }
+    }
+
+    private func loadArtwork(_ id: String) {
+        artworkId = id; artwork = nil
+        guard let url = URL(string: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg") else { return }
+        URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
+            guard let data = data, let img = UIImage(data: data) else { return }
+            DispatchQueue.main.async {
+                guard let self = self, self.artworkId == id else { return }
+                self.artwork = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
+                self.updateNowPlaying()
+            }
+        }.resume()
+    }
+
+    // MARK: navigation
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = action.request.url else { return decisionHandler(.allow) }
+        let main = action.targetFrame?.isMainFrame ?? true
+        if main, let host = url.host, host != site.host, ["http", "https"].contains(url.scheme ?? "") {
+            UIApplication.shared.open(url); return decisionHandler(.cancel)
+        }
+        if let s = url.scheme, !["http", "https", "about", "blob", "data"].contains(s) {
+            UIApplication.shared.open(url); return decisionHandler(.cancel)
+        }
+        decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let url = action.request.url { UIApplication.shared.open(url) }
+        return nil
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { retryLater(error) }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { retryLater(error) }
+
+    private func retryLater(_ error: Error) {
+        let e = error as NSError
+        // navigations annulées ou remplacées : pas une panne réseau
+        if e.code == NSURLErrorCancelled || e.domain == "WebKitErrorDomain" { return }
+        let html = """
+        <html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>
+        body{font:17px -apple-system;display:grid;place-items:center;height:100vh;margin:0;text-align:center;color:#555;background:#f8f6f3}
+        @media(prefers-color-scheme:dark){body{background:#0b0a0e;color:#aaa}}</style></head>
+        <body><div><h2>Pas de connexion</h2><p>Écho a besoin d'Internet.<br>Nouvel essai automatique…</p></div></body></html>
+        """
+        web.loadHTMLString(html, baseURL: nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            guard let self = self else { return }
+            self.web.load(URLRequest(url: self.site))
+        }
+    }
+}
+
+// Évite que la page garde le contrôleur en mémoire.
+final class WeakHandler: NSObject, WKScriptMessageHandler {
+    weak var target: WKScriptMessageHandler?
+    init(_ t: WKScriptMessageHandler) { target = t }
+    func userContentController(_ uc: WKUserContentController, didReceive message: WKScriptMessage) {
+        target?.userContentController(uc, didReceive: message)
+    }
+}

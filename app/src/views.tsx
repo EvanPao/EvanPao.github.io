@@ -276,7 +276,7 @@ const isStandalone = () => (navigator as unknown as { standalone?: boolean }).st
 function SafariTip() {
   const [hidden, setHidden] = useState(() => { try { return localStorage.getItem('echo:v1:safariTip') === 'off'; } catch { return false; } });
   const [open, setOpen] = useState(false);
-  if (hidden || !isIOS()) return null;
+  if (hidden || !isIOS() || (window as unknown as { echo?: { ios?: boolean } }).echo?.ios) return null; // pas dans l'app iPhone
   const app = isStandalone();
   const hide = () => { setHidden(true); try { localStorage.setItem('echo:v1:safariTip', 'off'); } catch { /* */ } };
   return <div className="card glass safari-tip">

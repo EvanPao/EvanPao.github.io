@@ -143,12 +143,12 @@ export default function App() {
   const playing = useStore((s) => s.playing);
   useEffect(() => { // app PC : icône près de l'horloge + pas de mise en veille pendant la musique
     const t = id ? trackById(id) : undefined;
-    (window as unknown as { echo?: { setState?: (p: boolean, t: string) => void } }).echo?.setState?.(playing, t ? t.title : '');
+    (window as unknown as { echo?: { setState?: (p: boolean, t: string, a?: string, id?: string) => void } }).echo?.setState?.(playing, t ? t.title : '', t ? channelName(t.author) : '', id || '');
   }, [playing, id]);
   useEffect(() => {
     const t = id ? trackById(id) : undefined;
     document.title = t ? `${t.title} · Écho` : 'Écho';
-    if ('mediaSession' in navigator && t) {
+    if ('mediaSession' in navigator && t && !(window as unknown as { echo?: { ios?: boolean } }).echo?.ios) {
       navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: channelName(t.author), artwork: [{ src: `https://i.ytimg.com/vi/${t.id}/mqdefault.jpg`, sizes: '320x180', type: 'image/jpeg' }] });
       navigator.mediaSession.setActionHandler('nexttrack', () => next()); navigator.mediaSession.setActionHandler('previoustrack', prev);
       navigator.mediaSession.setActionHandler('play', toggle); navigator.mediaSession.setActionHandler('pause', toggle);

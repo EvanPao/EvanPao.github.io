@@ -1,0 +1,58 @@
+// Scripts injectés dans la page Écho et dans le lecteur YouTube.
+enum Scripts {
+    // Page Écho : pont avec l'app (télécommande de l'écran verrouillé, infos « À l'écoute »).
+    static let bridge = """
+    (function () {
+      window.__echoMediaCb = null;
+      window.echo = {
+        desktop: true, ios: true,
+        onMedia: function (cb) { window.__echoMediaCb = cb; },
+        setState: function (p, t, a, id) {
+          try { webkit.messageHandlers.echo.postMessage({ type: 'state', playing: !!p, title: String(t || ''), artist: String(a || ''), id: String(id || '') }); } catch (e) {}
+        }
+      };
+      window.__echoMedia = function (a) { if (window.__echoMediaCb) window.__echoMediaCb(a); };
+    })();
+    """
+
+    // Lecteur YouTube (iframe) : passe les pubs, ferme les bannières, et ne se met pas en pause quand l'app passe en arrière-plan.
+    static let frame = """
+    (function () {
+      if (!/(^|\\.)youtube(-nocookie)?\\.com$/.test(location.hostname)) return;
+      if (window.__echoFrame) return; window.__echoFrame = true;
+      try {
+        Object.defineProperty(document, 'hidden', { get: function () { return false; } });
+        Object.defineProperty(document, 'visibilityState', { get: function () { return 'visible'; } });
+        Object.defineProperty(document, 'webkitVisibilityState', { get: function () { return 'visible'; } });
+        document.addEventListener('visibilitychange', function (e) { e.stopImmediatePropagation(); }, true);
+        document.addEventListener('webkitvisibilitychange', function (e) { e.stopImmediatePropagation(); }, true);
+      } catch (e) {}
+      try { webkit.messageHandlers.echo.postMessage({ type: 'frame' }); } catch (e) {}
+      var muted = false;
+      window.__echoPlay = function () { var v = document.querySelector('video'); if (v && v.paused) { var p = v.play(); if (p && p.catch) p.catch(function () {}); } };
+      window.__echoPause = function () { var v = document.querySelector('video'); if (v && !v.paused) v.pause(); };
+      setInterval(function () {
+        var p = document.querySelector('.html5-video-player'); var v = document.querySelector('video');
+        var ad = p && (p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting'));
+        if (ad && v) {
+          if (!v.muted) { v.muted = true; muted = true; }
+          if (isFinite(v.duration) && v.duration > 0) v.currentTime = v.duration;
+          v.playbackRate = 16;
+        } else if (v && muted) { v.muted = false; v.playbackRate = 1; muted = false; }
+        var sel = '.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, .ytp-ad-overlay-close-button';
+        Array.prototype.forEach.call(document.querySelectorAll(sel), function (b) { b.click(); });
+        Array.prototype.forEach.call(document.querySelectorAll('.ytp-ad-overlay-container, .ytp-ad-image-overlay'), function (e) { e.style.display = 'none'; });
+      }, 250);
+    })();
+    """
+
+    // Requêtes publicitaires bloquées (format des bloqueurs de contenu WebKit).
+    static let rules: String = {
+        let filters = [
+            "doubleclick\\\\.net", "googlesyndication\\\\.com", "googleadservices\\\\.com", "adservice\\\\.google\\\\.",
+            "youtube\\\\.com/pagead/", "youtube\\\\.com/api/stats/ads", "youtube\\\\.com/get_midroll_", "youtube\\\\.com/ptracking",
+            "youtube-nocookie\\\\.com/pagead/", "youtube-nocookie\\\\.com/api/stats/ads",
+        ]
+        return "[" + filters.map { "{\"trigger\":{\"url-filter\":\"\($0)\"},\"action\":{\"type\":\"block\"}}" }.joined(separator: ",") + "]"
+    }()
+}

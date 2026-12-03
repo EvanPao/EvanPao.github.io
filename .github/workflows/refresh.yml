@@ -26,7 +26,7 @@ jobs:
           npm run build
       - name: Publier
         run: |
-          find . -maxdepth 1 -mindepth 1 ! -name app ! -name .git ! -name .github ! -name README.md -exec rm -rf {} +
+          find . -maxdepth 1 -mindepth 1 ! -name app ! -name .git ! -name .github ! -name README.md ! -name Echo.ipa -exec rm -rf {} +
           cp -r app/dist/. .
           git config user.name "echo-bot"
           git config user.email "echo-bot@users.noreply.github.com"
