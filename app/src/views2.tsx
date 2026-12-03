@@ -84,6 +84,15 @@ export function Settings() {
       <p className="soft small" style={{ marginTop: 12 }}>App PC version {pc()?.version || '?'} · elle se met à jour toute seule.</p>
     </section>}
 
+    {!(window as unknown as { echo?: unknown }).echo && <section className="card glass set">
+      <h2>Les applis Écho</h2>
+      <p className="soft">Recherche dans tout YouTube, mini-lecteur, notifications et lecture en arrière-plan.</p>
+      <div className="row">
+        <a className="btn ghost" href="https://github.com/EvanPao/EvanPao.github.io/releases/latest/download/Echo-Windows-portable.exe"><Icon n="down" size={18} />App PC (Windows)</a>
+        <a className="btn ghost" href="/iphone.html"><Icon n="phone" size={18} />App iPhone</a>
+      </div>
+    </section>}
+
     {!isIOSApp() && <section className="card glass set">
       <h2>Raccourcis clavier</h2>
       <div className="kbd-list">

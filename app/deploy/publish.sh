@@ -10,4 +10,5 @@ cp -r "$SRC/dist/." .
 (cd "$SRC" && tar --exclude=./node_modules --exclude=./dist --exclude=./release --exclude=./.git -cf - .) | (cd app && tar -xf -)
 cp "$SRC/deploy/refresh.yml" .github/workflows/refresh.yml
 cp "$SRC/deploy/ios.yml" .github/workflows/ios.yml
+cp "$SRC/deploy/pc.yml" .github/workflows/pc.yml
 cp "$SRC/README.md" README.md
