@@ -140,6 +140,11 @@ export default function App() {
     ro.observe(el); return () => ro.disconnect();
   }, [wide, view.name]);
   useEffect(() => { if (id) thumbColor(id).then(setTc); }, [id]);
+  const playing = useStore((s) => s.playing);
+  useEffect(() => { // app PC : icône près de l'horloge + pas de mise en veille pendant la musique
+    const t = id ? trackById(id) : undefined;
+    (window as unknown as { echo?: { setState?: (p: boolean, t: string) => void } }).echo?.setState?.(playing, t ? t.title : '');
+  }, [playing, id]);
   useEffect(() => {
     const t = id ? trackById(id) : undefined;
     document.title = t ? `${t.title} · Écho` : 'Écho';

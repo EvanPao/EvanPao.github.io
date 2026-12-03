@@ -1,10 +1,11 @@
 // Version PC d'Écho : ouvre la version en ligne (toujours à jour). Sans Internet, ouvre la copie intégrée (serveur local).
-const { app, BrowserWindow, shell, globalShortcut, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, shell, globalShortcut, Menu, nativeImage, Tray, ipcMain, powerSaveBlocker } = require('electron');
 const path = require('path');
 const { start } = require('../server/server.cjs');
 const { installAdBlock } = require('./adblock.cjs');
 
-let win = null;
+let win = null, tray = null, quitting = false, told = false;
+let now = { playing: false, title: '' }, blocker = -1;
 const ONLINE = 'https://evanpao.github.io/';
 const ICON = path.join(__dirname, '..', 'dist', 'icons', 'icon-512.png');
 
@@ -32,11 +33,38 @@ async function createWindow() {
   });
   try { await win.loadURL(ONLINE); } catch { if (!fellBack) { fellBack = true; await win.loadURL(LOCAL); } }
   const send = (a) => win && win.webContents.send('echo-media', a);
+  // Fermer la fenêtre ne quitte pas Écho : la musique continue, l'app reste près de l'horloge (zone de notification).
+  const show = () => { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); };
+  tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 32, height: 32 }));
+  tray.setToolTip('Écho');
+  const menu = () => tray.setContextMenu(Menu.buildFromTemplate([
+    { label: now.title ? (now.playing ? '♪ ' : '❚❚ ') + now.title.slice(0, 60) : 'Écho', enabled: false },
+    { type: 'separator' },
+    { label: now.playing ? 'Pause' : 'Lecture', click: () => send('toggle') },
+    { label: 'Précédent', click: () => send('prev') },
+    { label: 'Suivant', click: () => send('next') },
+    { type: 'separator' },
+    { label: 'Ouvrir Écho', click: show },
+    { label: 'Quitter Écho', click: () => { quitting = true; app.quit(); } },
+  ]));
+  menu();
+  tray.on('click', show); tray.on('double-click', show);
+  win.on('close', (e) => {
+    if (quitting) return;
+    e.preventDefault(); win.hide();
+    if (!told && process.platform === 'win32') { told = true; tray.displayBalloon({ iconType: 'info', title: 'Écho continue de jouer', content: 'Écho est près de l’horloge. Clic droit sur son icône pour mettre en pause ou quitter.' }); }
+  });
+  ipcMain.on('echo-state', (_e, st) => {
+    now = st; menu(); tray.setToolTip(st.title ? `Écho · ${st.title}` : 'Écho');
+    if (st.playing && blocker < 0) blocker = powerSaveBlocker.start('prevent-app-suspension');
+    if (!st.playing && blocker >= 0) { powerSaveBlocker.stop(blocker); blocker = -1; }
+  });
   globalShortcut.register('MediaPlayPause', () => send('toggle'));
   globalShortcut.register('MediaNextTrack', () => send('next'));
   globalShortcut.register('MediaPreviousTrack', () => send('prev'));
 }
 
 app.whenReady().then(createWindow);
-app.on('window-all-closed', () => app.quit());
+app.on('before-quit', () => { quitting = true; });
+app.on('window-all-closed', () => { if (quitting) app.quit(); });
 app.on('will-quit', () => globalShortcut.unregisterAll());
