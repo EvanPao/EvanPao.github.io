@@ -173,7 +173,7 @@ async function createWindow() {
     if (mini) { mini.close(); return; }
     let pos = null; try { pos = JSON.parse(fs.readFileSync(miniFile, 'utf8')); } catch { /* */ }
     const wa = screen.getPrimaryDisplay().workArea;
-    const W = 400, H = 112;
+    const W = 410, H = 100;
     const inside = pos && screen.getAllDisplays().some((d) => pos.x >= d.workArea.x && pos.y >= d.workArea.y && pos.x + W <= d.workArea.x + d.workArea.width && pos.y + H <= d.workArea.y + d.workArea.height);
     mini = new BrowserWindow({ width: W, height: H, x: inside ? pos.x : wa.x + wa.width - W - 16, y: inside ? pos.y : wa.y + wa.height - H - 16,
       frame: false, transparent: true, resizable: false, maximizable: false, fullscreenable: false, alwaysOnTop: true, skipTaskbar: true, show: false,
@@ -284,7 +284,12 @@ async function createWindow() {
       const j = await r.json();
       const v = String(j.tag_name || '').replace(/^pc-v?/, '');
       if (!newer(v, app.getVersion())) return;
+      if (j.draft || j.prerelease || !/^\d+\.\d+\.\d+$/.test(v)) return;
+      // sécurité : seul le fichier fabriqué par le robot de GitHub (à partir du code du dépôt), hébergé sur GitHub, est accepté
       const asset = (j.assets || []).find((a) => /portable\.exe$/i.test(a.name)); if (!asset) return;
+      if (!String(asset.browser_download_url || '').startsWith(`https://github.com/${REPO}/releases/download/`)) return;
+      if (asset.uploader && asset.uploader.login !== 'github-actions[bot]') return;
+      if (!(asset.size > 50e6 && asset.size < 400e6)) return;
       const tmp = INSTALLED ? UPD : EXE + '.new';
       if (!(fs.existsSync(tmp) && fs.statSync(tmp).size === asset.size)) {
         const d = await net.fetch(asset.browser_download_url); if (!d.ok) return;
