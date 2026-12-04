@@ -6,24 +6,27 @@
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font: 13px/1.3 "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; color: #f7f3ef; user-select: none;
     -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
   .card { position: absolute; inset: 6px; border-radius: 20px; overflow: hidden; display: flex; align-items: center; gap: 14px; padding: 10px 10px 13px 10px;
-    background: #15121a; box-shadow: 0 10px 28px rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.09), inset 0 1px 0 rgba(255,255,255,.08); -webkit-app-region: drag; }
+    background: #15121a; box-shadow: 0 10px 28px rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.09), inset 0 1px 0 rgba(255,255,255,.08); }
   .bg { position: absolute; inset: -40%; background-size: cover; background-position: center; filter: blur(34px) saturate(1.7) brightness(.8); opacity: .55; z-index: 0; transition: background-image .6s; }
-  .card::after { content: ''; position: absolute; inset: 0; z-index: 0; background: linear-gradient(90deg, rgba(14,11,18,.35), rgba(14,11,18,.7)); pointer-events: none; }
+  .card::after { content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none; background: linear-gradient(90deg, rgba(14,11,18,.35), rgba(14,11,18,.7)); pointer-events: none; }
   .card > *:not(.bg) { position: relative; z-index: 1; }
+  .bg { pointer-events: none; }
+  .card { cursor: grab; } .card.moving { cursor: grabbing; }
+  button, .vol, .cover { cursor: pointer; }
   .cover { width: 72px; height: 72px; border-radius: 13px; background: #2a2730 center / cover no-repeat; flex: none; box-shadow: 0 8px 20px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.08); }
   .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
   .txt { flex: 1; min-width: 0; }
   .txt b { display: block; font-size: 14.5px; font-weight: 650; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .txt small { display: block; font-size: 12.5px; color: rgba(247,243,239,.68); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
-  .row { display: flex; align-items: center; gap: 2px; -webkit-app-region: no-drag; }
-  button { -webkit-app-region: no-drag; background: none; border: 0; color: inherit; cursor: pointer; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; transition: background .15s, transform .1s; padding: 0; }
+  .row { display: flex; align-items: center; gap: 2px; }
+  button { background: none; border: 0; color: inherit; cursor: pointer; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; transition: background .15s, transform .1s; padding: 0; }
   button:hover { background: rgba(255,255,255,.12); } button:active { transform: scale(.9); }
   :root { --a: #ff4f7b; --b: #ff8a3d; }
   .play { width: 38px; height: 38px; background: linear-gradient(135deg, var(--a), var(--b)); color: #fff; box-shadow: 0 6px 16px -4px color-mix(in srgb, var(--a) 70%, transparent); margin: 0 2px; transition: box-shadow .6s, transform .1s; }
   .play:hover { filter: brightness(1.12); }
   .card { box-shadow: 0 10px 28px rgba(0,0,0,.5), inset 0 0 0 1px color-mix(in srgb, var(--a) 30%, rgba(255,255,255,.08)), inset 0 1px 0 rgba(255,255,255,.08); }
   svg { width: 19px; height: 19px; fill: currentColor; display: block; }
-  .vol { position: relative; flex: none; width: 26px; height: 66px; display: grid; place-items: center; margin: 0 2px 0 4px; cursor: pointer; -webkit-app-region: no-drag; }
+  .vol { position: relative; flex: none; width: 26px; height: 66px; display: grid; place-items: center; margin: 0 2px 0 4px; cursor: pointer; }
   .vtrack { position: relative; width: 4px; height: 58px; border-radius: 4px; background: rgba(255,255,255,.2); }
   .vtrack i { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 4px; background: linear-gradient(0deg, var(--a), var(--b)); }
   .vtrack span { position: absolute; left: 50%; width: 12px; height: 12px; margin: 0 0 -6px -6px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.5); transform: scale(.75); transition: transform .15s; }
@@ -40,7 +43,7 @@
   .eq i:nth-child(2) { animation-delay: -.3s; } .eq i:nth-child(3) { animation-delay: -.6s; }
   @keyframes eq { 0%, 100% { height: 4px; } 50% { height: 12px; } }
   /* pochette : un clic ouvre Écho (⤢ au survol) ; ✕ dans le coin pour fermer */
-  .cover { cursor: pointer; -webkit-app-region: no-drag; }
+  .cover { cursor: pointer; }
   .cover .open { position: absolute; inset: 0; border-radius: inherit; display: grid; place-items: center; font-size: 22px; color: #fff; background: rgba(0,0,0,.45); opacity: 0; transition: opacity .15s; }
   .cover:hover .open { opacity: 1; }
   #close { position: absolute !important; top: 4px; left: 4px; z-index: 3; width: 20px; height: 20px; font-size: 11px; background: rgba(0,0,0,.6); opacity: 0; transition: opacity .2s; }
@@ -76,14 +79,23 @@
   const showVol = (v) => { cur = v; $('vf').style.height = v + '%'; $('vk').style.bottom = v + '%'; $('vp').textContent = v + ' %'; box.classList.toggle('off', v === 0); };
   const setV = (v) => { v = Math.max(0, Math.min(100, Math.round(v))); showVol(v); clearTimeout(sendT); sendT = setTimeout(() => window.mini.cmd('vol:' + v), 25); };
   const at = (e) => { const r = vt.getBoundingClientRect(); return ((r.bottom - e.clientY) / r.height) * 100; };
-  box.addEventListener('pointerdown', (e) => { drag = true; box.classList.add('drag'); box.setPointerCapture(e.pointerId); setV(at(e)); });
-  box.addEventListener('pointermove', (e) => { if (drag) setV(at(e)); });
-  const end = () => { drag = false; box.classList.remove('drag'); };
-  box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+  box.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; e.stopPropagation(); drag = true; box.classList.add('drag'); box.setPointerCapture(e.pointerId); setV(at(e)); });
+  box.addEventListener('pointermove', (e) => { if (!drag) return; if (e.buttons === 0) { end(); return; } setV(at(e)); });
+  function end() { drag = false; box.classList.remove('drag'); }
+  box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end); box.addEventListener('lostpointercapture', end); addEventListener('blur', end);
   box.addEventListener('dblclick', () => window.mini.cmd('mute'));
   window.mini.onVol((v) => { if (!drag) showVol(v.muted ? 0 : v.v); }); showVol(100);
   // couleurs de la musique en cours (même thème que la fenêtre principale)
   window.mini.onTheme((t) => { document.documentElement.style.setProperty('--a', t.a); document.documentElement.style.setProperty('--b', t.b); });
+  // déplacer le mini-lecteur : on attrape le fond (pas les boutons, la pochette ou le volume)
+  const card = document.querySelector('.card'); let moving = false;
+  card.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('button, .vol, .cover')) return;
+    moving = true; card.classList.add('moving'); card.setPointerCapture(e.pointerId); window.mini.cmd('move-start');
+  });
+  card.addEventListener('pointermove', (e) => { if (!moving) return; if (e.buttons === 0) { stopMove(); return; } window.mini.cmd('move'); });
+  function stopMove() { if (!moving) return; moving = false; card.classList.remove('moving'); window.mini.cmd('move-end'); }
+  card.addEventListener('pointerup', stopMove); card.addEventListener('lostpointercapture', stopMove); addEventListener('blur', stopMove);
   // progression
   let lastId = ''; let pos = { t: 0, d: 0, at: Date.now() }, playing = false;
   const draw = () => { const t = pos.t + (playing ? (Date.now() - pos.at) / 1000 : 0); $('pr').style.width = (pos.d ? Math.min(100, (t / pos.d) * 100) : 0) + '%'; };

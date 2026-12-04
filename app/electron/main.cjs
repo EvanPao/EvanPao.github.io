@@ -10,7 +10,7 @@ const { installPlayer } = require('./player-net.cjs');
 const alive = () => !!win && !win.isDestroyed() && !win.webContents.isDestroyed();
 let win = null, tray = null, quitting = false, told = false;
 let now = { playing: false, title: '', artist: '', id: '' }, blocker = -1;
-let vol = { v: 100, muted: false }, theme = null;
+let vol = { v: 100, muted: false }, theme = null, moveFrom = null;
 let mini = null, prefs = { notify: true }, update = null, lastNotified = '';
 const REPO = 'EvanPao/EvanPao.github.io';
 const EXE = process.env.PORTABLE_EXECUTABLE_FILE || '';
@@ -190,8 +190,11 @@ async function createWindow() {
       if (!mini || mini.isDestroyed()) { clearInterval(keep); return; }
       if (mini.isMinimized()) mini.restore();
       if (!mini.isVisible()) mini.showInactive();
+      // pas quand la souris est dessus (sinon Windows peut perdre le survol et les clics)
+      const c = screen.getCursorScreenPoint(), b = mini.getBounds();
+      if (c.x >= b.x && c.x <= b.x + b.width && c.y >= b.y && c.y <= b.y + b.height) return;
       if (!mini.isFocused()) { top(); try { mini.moveTop(); } catch { /* */ } }
-    }, 1500);
+    }, 2500);
     mini.on('closed', () => clearInterval(keep));
     mini.loadFile(path.join(__dirname, 'mini.html'));
     mini.once('ready-to-show', () => { mini.showInactive(); mini.webContents.send('mini-state', now); mini.webContents.send('mini-vol', vol); if (theme) mini.webContents.send('mini-theme', theme); });
@@ -202,6 +205,10 @@ async function createWindow() {
   ipcMain.on('mini-cmd', (_e, a) => {
     if (a === 'open') { show(); return; }
     if (a === 'close') { mini?.close(); return; }
+    // déplacement du mini-lecteur (suit la souris)
+    if (a === 'move-start' && mini) { const c = screen.getCursorScreenPoint(), [x, y] = mini.getPosition(), [w, h] = mini.getSize(); moveFrom = { cx: c.x, cy: c.y, x, y, w, h }; return; }
+    if (a === 'move' && mini && moveFrom) { const c = screen.getCursorScreenPoint(); mini.setBounds({ x: Math.round(moveFrom.x + c.x - moveFrom.cx), y: Math.round(moveFrom.y + c.y - moveFrom.cy), width: moveFrom.w, height: moveFrom.h }); return; }
+    if (a === 'move-end') { moveFrom = null; if (mini) try { const [x, y] = mini.getPosition(); fs.writeFileSync(miniFile, JSON.stringify({ x, y })); } catch { /* */ } return; }
     if (['toggle', 'next', 'prev'].includes(a)) send(a);
     // volume réglé depuis le mini-lecteur
     const m = /^vol:(\d{1,3})$/.exec(String(a)); if (m && alive()) win.webContents.send('echo-volume', Math.min(100, +m[1]));
