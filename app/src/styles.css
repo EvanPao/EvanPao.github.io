@@ -1071,7 +1071,7 @@ html.dragging-tracks .sb-add, html.dragging-tracks .sidepanel { box-shadow: inse
 .iconbtn.dislike.on { color: #ff6b7d; }
 .track.disliked .track-main { opacity: .45; }
 .disliked-set { margin-top: 10px; }
-.np-sub .dislike.desk-only { margin-left: -4px; }
+.np-acts { display: flex; align-items: center; gap: 2px; flex: none; }
 
 /* Bilan du mois — version bureau */
 .ra-bar { display: block; height: 4px; border-radius: 4px; margin-top: 6px; background: color-mix(in srgb, var(--ink) 8%, transparent); width: 140px; }
@@ -1097,3 +1097,13 @@ html.dragging-tracks .sb-add, html.dragging-tracks .sidepanel { box-shadow: inse
 .app.desk .view.recap .month-bars { max-width: none; width: 100%; box-sizing: border-box; margin-top: 16px; }
 .app.desk .scancard { left: auto; right: 24px; top: auto; bottom: 112px; transform: translateY(30px); }
 .app.desk .scancard.show { transform: none; }
+
+/* barres jour par jour sur téléphone */
+.app.narrow .daybars { padding: 16px 14px 12px; border-radius: 20px; }
+.app.narrow .db-bars { gap: 4px; height: 96px; }
+.app.narrow .db-col .db-val { display: none; }
+.app.narrow .db-col small { font-size: 9.5px; letter-spacing: -.02em; }
+.app.narrow .month-bars .db-bars { gap: 2px; }
+.app.narrow .month-bars .db-col i { border-radius: 3px 3px 1px 1px; }
+.app.narrow .db-wd { display: none; }
+.app.narrow .db-col small { font-size: 10.5px; }

@@ -199,6 +199,6 @@ export function NowInfo({ big }: { big?: boolean }) {
   if (!t) return <div className="nowinfo"><div className={'np-title serif' + (big ? ' big' : '')}>Rien en lecture</div><div className="soft">Choisis une playlist pour commencer.</div></div>;
   return <div className="nowinfo">
     <div className={'np-title serif' + (big ? ' big' : '') + (pretty(t).song.length > 42 ? ' long' : '')}>{pretty(t).song}</div>
-    <div className="np-sub"><button className="soft artist-link" onClick={() => pretty(t).artist && go({ name: 'artist', artist: pretty(t).artist.split(/,|&/)[0].trim() })}>{pretty(t).artist}</button><FavButton id={t.id} /><DislikeButton id={t.id} className="desk-only" /></div>
+    <div className="np-sub"><button className="soft artist-link" onClick={() => pretty(t).artist && go({ name: 'artist', artist: pretty(t).artist.split(/,|&/)[0].trim() })}>{pretty(t).artist}</button><span className="np-acts"><DislikeButton id={t.id} /><FavButton id={t.id} /></span></div>
   </div>;
 }

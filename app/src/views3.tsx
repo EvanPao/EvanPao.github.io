@@ -169,7 +169,7 @@ function MonthBars({ perDay, month }: { perDay: number[]; month: string }) {
   const max = Math.max(1, ...perDay); const now = new Date();
   const today = month === monthKey(now) ? now.getDate() : 0;
   const [y, m] = month.split('-').map(Number);
-  return <div className="card glass daybars month-bars desk-only">
+  return <div className="card glass daybars month-bars">
     <div className="db-head"><b>Jour après jour</b><span className="soft small">{perDay.filter((v) => v >= 1).length} jours d’écoute</span></div>
     <div className="db-bars" style={{ gridTemplateColumns: `repeat(${perDay.length}, 1fr)` }}>{perDay.map((v, i) => {
       const d = new Date(y, m - 1, i + 1); const wk = d.getDay() === 1 || i === 0;

@@ -202,18 +202,18 @@ export function useStats(period: Period) {
 function DayBars() {
   const log = useStore((s) => s.log);
   const days = useMemo(() => {
-    const out: { k: string; l: string; m: number; today: boolean }[] = []; const d0 = new Date(); d0.setHours(0, 0, 0, 0);
-    for (let i = 13; i >= 0; i--) { const d = new Date(d0.getTime() - i * 864e5); out.push({ k: d.toDateString(), l: d.toLocaleDateString('fr-FR', { weekday: 'short' }).slice(0, 2) + ' ' + d.getDate(), m: 0, today: i === 0 }); }
+    const out: { k: string; l: string; n: number; m: number; today: boolean }[] = []; const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+    for (let i = 13; i >= 0; i--) { const d = new Date(d0.getTime() - i * 864e5); out.push({ k: d.toDateString(), l: d.toLocaleDateString('fr-FR', { weekday: 'short' }).slice(0, 2) + ' ', n: d.getDate(), m: 0, today: i === 0 }); }
     const at = new Map(out.map((o) => [o.k, o])); const from = d0.getTime() - 13 * 864e5;
     for (const l of log) { if (l.t < from) continue; const o = at.get(new Date(l.t).toDateString()); if (o) o.m += l.s / 60; }
     return out;
   }, [log]);
   const max = Math.max(1, ...days.map((d) => d.m));
   if (!days.some((d) => d.m >= 1)) return null;
-  return <div className="card glass daybars desk-only">
+  return <div className="card glass daybars">
     <div className="db-head"><b>Ces 14 derniers jours</b><span className="soft small">{Math.round(days.reduce((n, d) => n + d.m, 0))} min au total</span></div>
     <div className="db-bars">{days.map((d) => <div key={d.k} className={'db-col' + (d.today ? ' today' : '')} title={`${Math.round(d.m)} min`}>
-      <span className="db-val">{d.m >= 1 ? Math.round(d.m) : ''}</span><i style={{ height: Math.max(3, (d.m / max) * 100) + '%' }} /><small>{d.l}</small></div>)}</div>
+      <span className="db-val">{d.m >= 1 ? Math.round(d.m) : ''}</span><i style={{ height: Math.max(3, (d.m / max) * 100) + '%' }} /><small><span className="db-wd">{d.l}</span>{d.n}</small></div>)}</div>
   </div>;
 }
 
