@@ -31,6 +31,9 @@
   .vtrack i { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 4px; background: linear-gradient(0deg, var(--a), var(--b)); }
   .vtrack span { position: absolute; left: 50%; width: 12px; height: 12px; margin: 0 0 -6px -6px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.5); transform: scale(.75); transition: transform .15s; }
   .vol:hover .vtrack span, .vol.drag .vtrack span { transform: scale(1); }
+  /* le volume n'apparaît qu'au survol du mini-lecteur */
+  .vol { opacity: 0; transition: opacity .2s; }
+  .card:hover .vol, .vol.drag { opacity: 1; }
   .vol.off .vtrack i { background: #ff7a8a; }
   .vol em { position: absolute; right: 26px; top: 50%; transform: translateY(-50%); font: 600 11px/1 inherit; font-style: normal; background: rgba(0,0,0,.6); padding: 3px 6px; border-radius: 6px; opacity: 0; transition: opacity .15s; pointer-events: none; white-space: nowrap; }
   .vol.drag em { opacity: 1; }

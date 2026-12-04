@@ -38,7 +38,7 @@ export async function mountPlayer(el: HTMLElement) {
         if (p !== player) { try { p.getIframe().style.cssText += ';position:absolute;left:0;top:0'; } catch { /* */ } return; }
         setState({ ready: true }); applyVolume();
         if (pendingId) { const id = pendingId; pendingId = null; player.loadVideoById(id); armWatch(id); }
-        else if (preOn() && first) { try { priming = true; player.mute(); player.loadVideoById({ videoId: first, startSeconds: opts.playerVars.start || 0 }); setTimeout(() => { priming = false; }, 15000); } catch { priming = false; } }
+        else if (preOn() && first) { try { priming = true; primedAt = Date.now(); player.mute(); player.loadVideoById({ videoId: first, startSeconds: opts.playerVars.start || 0 }); setTimeout(() => { priming = false; }, 15000); } catch { priming = false; } }
         // PC : un second lecteur, muet, prépare le son suivant pour qu'il démarre tout de suite
         if (preOn() && !spare) setTimeout(() => { if (spare) return; const t2 = document.createElement('div'); el.appendChild(t2); spare = make(t2, { width: '100%', height: '100%', playerVars: { ...opts.playerVars, start: undefined } }); }, 1500);
       },
@@ -117,20 +117,23 @@ function loadNow(id: string) {
 const PRE = !!(window as unknown as { echo?: { pc?: boolean } }).echo?.pc;
 // préchargement : jamais en mode léger ni en économie de données
 const preOn = () => PRE && !getState().light && !saving();
-let priming = false;
+let priming = false; let primedAt = 0; let spareAt = 0;
+// un son préparé à l'avance trop longtemps peut avoir expiré chez YouTube (démarrage lent) : on le recharge
+const STALE = 10 * 60e3;
 let spare: any = null; let spareId = ''; let hoverId = ''; let hoverTimer: number | undefined;
 function preload() {
   if (!preOn() || !spare?.__ready || !player?.getPlayerState) return;
   const s = getState(); const cur = s.queue[s.index];
   let id = hoverId;
   if (!id) { if (player.getPlayerState() !== 1 || s.repeat === 'one') return; const i = step(s.index, 1, true); id = i === null ? '' : s.queue[i]; }
-  if (!id || id === cur || id === spareId) return;
-  spareId = id;
+  if (!id || id === cur || (id === spareId && Date.now() - spareAt < STALE)) return;
+  spareId = id; spareAt = Date.now();
   try { spare.mute(); spare.loadVideoById(id); } catch { spareId = ''; }
 }
 // le son demandé est déjà prêt dans le lecteur de réserve : on échange les deux lecteurs, il part tout de suite
 function takeSpare(id: string): boolean {
   if (!PRE || !spare?.__ready || spareId !== id || !getState().ready) return false;
+  if (Date.now() - spareAt > STALE) { spareId = ''; return false; }
   let st = -1; try { st = spare.getPlayerState(); } catch { return false; }
   if (st !== 1 && st !== 2 && st !== 3) return false;
   const old = player; player = spare; spare = old; spareId = '';
@@ -275,7 +278,9 @@ export function toggle() {
   const st = player.getPlayerState(); priming = false;
   if (st === 1 || (st === 3 && (getState().playing || getState().loading))) { wantPlay = 0; clearTimeout(watch); player.pauseVideo(); setState({ playing: false, loading: false }); return; }
   if (!id) return;
-  if (st === 5 || st === -1 || st === 0) { const t = st === 0 ? 0 : player.getCurrentTime?.() || 0; player.loadVideoById({ videoId: id, startSeconds: t }); }
+  // premier son préparé à l'ouverture il y a longtemps : on le recharge au lieu de reprendre un flux expiré
+  const stalePrime = primedAt && Date.now() - primedAt > STALE && st === 2; primedAt = 0;
+  if (st === 5 || st === -1 || st === 0 || stalePrime) { const t = st === 0 ? 0 : player.getCurrentTime?.() || 0; player.loadVideoById({ videoId: id, startSeconds: t }); }
   else player.playVideo();
   armWatch(id);
 }
