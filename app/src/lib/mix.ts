@@ -30,7 +30,7 @@ export function buildMix(): Promise<Cache | null> {
     const secs = new Map<string, number>();
     for (const l of s.log) if (l.t >= since && l.s >= 30) secs.set(l.i, (secs.get(l.i) || 0) + l.s);
     for (const f of s.favorites) secs.set(f, (secs.get(f) || 0) + 120);
-    const top = [...secs].sort((a, b) => b[1] - a[1]).map(([id]) => id).filter((id) => trackById(id));
+    const top = [...secs].sort((a, b) => b[1] - a[1]).map(([id]) => id).filter((id) => trackById(id) && !s.disliked[id]);
     if (top.length < 5) return null;
     const known = shuffle(top.slice(0, 40), r).slice(0, 22);
     const heard = new Set(s.log.map((l) => l.i));
@@ -38,11 +38,11 @@ export function buildMix(): Promise<Cache | null> {
     if (canSearchYouTube()) {
       const seeds = shuffle(top.slice(0, 12), r).slice(0, 3);
       for (const seed of seeds) {
-        try { for (const t of await mixFor(seed)) if (!heard.has(t.id) && !fresh.some((x) => x.id === t.id) && fresh.filter((x) => x.author === t.author).length < 2) { fresh.push(t); if (fresh.length >= 6 * (seeds.indexOf(seed) + 1)) break; } } catch { /* */ }
+        try { for (const t of await mixFor(seed)) if (!heard.has(t.id) && !s.disliked[t.id] && !fresh.some((x) => x.id === t.id) && fresh.filter((x) => x.author === t.author).length < 2) { fresh.push(t); if (fresh.length >= 6 * (seeds.indexOf(seed) + 1)) break; } } catch { /* */ }
       }
     } else { // sans recherche : des sons de ton style que tu n'as pas écoutés depuis longtemps
       const taste = tasteFrom(s.log, moodOf)?.mood;
-      const pool = [...s.mine, ...s.playlists].flatMap((p) => p.tracks).filter((t) => !secs.has(t.id) && (!taste || moodOf(t.id) === taste));
+      const pool = [...s.mine, ...s.playlists].flatMap((p) => p.tracks).filter((t) => !secs.has(t.id) && !s.disliked[t.id] && (!taste || moodOf(t.id) === taste));
       fresh.push(...shuffle(pool, r).slice(0, 12));
     }
     const ids: string[] = []; let k = 0, f = 0;

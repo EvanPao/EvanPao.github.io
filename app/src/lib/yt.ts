@@ -24,7 +24,18 @@ function collect(o: any, out: any[], tokens: string[]) {
   for (const k in o) collect(o[k], out, tokens);
 }
 
-export async function searchYouTube(q: string, token?: string | null): Promise<WebResults> {
+// résultats gardés 10 minutes : revenir sur une recherche ou la retaper est instantané
+const cache = new Map<string, { at: number; p: Promise<WebResults> }>();
+export function searchYouTube(q: string, token?: string | null): Promise<WebResults> {
+  if (token) return searchRaw(q, token);
+  const k = q.trim().toLowerCase(); const c = cache.get(k);
+  if (c && Date.now() - c.at < 10 * 60e3) return c.p;
+  const p = searchRaw(q); cache.set(k, { at: Date.now(), p });
+  p.catch(() => cache.delete(k));
+  if (cache.size > 60) cache.delete(cache.keys().next().value!);
+  return p;
+}
+async function searchRaw(q: string, token?: string | null): Promise<WebResults> {
   const b = bridge();
   if (!b?.ytFetch) throw new Error('indisponible');
   const body = token ? { context: { client: CLIENT }, continuation: token } : { context: { client: CLIENT }, query: q };

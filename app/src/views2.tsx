@@ -4,7 +4,7 @@ import { Icon } from './components/Icons';
 import { Empty, Progress, ThemeToggle, Thumb, TrackRow } from './components/ui';
 import { closePlayer, getState, go, setState, toast, trackById, useStore, type Track } from './lib/store';
 import { channelName, fold, pretty } from './lib/clean';
-import { addManyToMine, next, playList, prev, toggle } from './lib/player';
+import { addManyToMine, next, playList, prev, toggle, toggleDislike } from './lib/player';
 import { backupNow, importFile, syncChunks } from './lib/data';
 import { canSearchYouTube, latestFrom, searchYouTube, type Fresh } from './lib/yt';
 import { THEMES, THEME_KEYS, type ThemeKey } from './lib/themes';
@@ -72,7 +72,8 @@ export function Settings() {
     <section className="card glass set">
       <h2>Lecture</h2>
       <label className="switch-row"><input type="checkbox" checked={radio} onChange={(e) => setState({ radio: e.target.checked })} />
-        <span><b>Lecture continue</b><small className="soft">À la fin de la file, des sons similaires s’enchaînent.</small></span></label>
+        <span><b>Lecture continue</b><small className="soft">À la fin de la file, des sons proches s’enchaînent : choisis d’après le son en cours, tes derniers sons et tes artistes préférés, sans doublons ni versions live.</small></span></label>
+      <DislikedList />
       <label className="switch-row"><input type="checkbox" checked={dataSaver} onChange={(e) => setState({ dataSaver: e.target.checked })} />
         <span><b>Économie de données</b><small className="soft">{isIOSApp() ? 'En 4G/5G : qualité plus légère et pochettes plus petites. En Wi-Fi, rien ne change.' : 'Qualité plus légère et pochettes plus petites.'}</small></span></label>
     </section>
@@ -370,6 +371,19 @@ export function NewReleases() {
     <div className="list">{(items || []).map((x) => <TrackRow key={x.id} id={x.id} current={x.id === curId} onPlay={() => playList(ids, x.id, { kind: 'track', title: 'Nouveautés de tes artistes' })}
       extra={<span className="soft small" style={{ whiteSpace: 'nowrap' }}>{x.ago.replace(/^il y a /, '')}</span>} />)}</div>
   </>;
+}
+
+// sons « je n'aime pas » : liste pour revenir en arrière
+function DislikedList() {
+  const d = useStore((s) => s.disliked); const [open, setOpen] = useState(false);
+  const ids = Object.keys(d).sort((a, b) => d[b] - d[a]);
+  return <div className="disliked-set">
+    <button className="btn ghost sm" onClick={() => setOpen(!open)} disabled={!ids.length}><Icon n="thumbDown" size={16} />Sons que tu n’aimes pas ({ids.length})</button>
+    {!ids.length && <small className="soft" style={{ display: 'block', marginTop: 6 }}>Bouton 👎 à côté du cœur, ou menu ⋯ d’un son : il n’est plus proposé et il est sauté quand la musique s’enchaîne.</small>}
+    {open && ids.length > 0 && <div className="list" style={{ marginTop: 8 }}>{ids.map((id) => { const t = trackById(id); return <div key={id} className="track">
+      <span className="track-main" style={{ cursor: 'default' }}><Thumb id={id} w={44} /><span className="tt"><b>{t ? pretty(t).song : 'Son'}</b><small>{t ? pretty(t).artist : ''}</small></span></span>
+      <button className="btn ghost sm" onClick={() => toggleDislike(id)}>Retirer</button></div>; })}</div>}
+  </div>;
 }
 
 // mémoire utilisée par l'app PC (relevée toutes les 5 s tant que les réglages sont ouverts)

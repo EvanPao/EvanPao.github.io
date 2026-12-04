@@ -1,6 +1,6 @@
 // Lecteur YouTube officiel (IFrame Player API) + file d'attente.
 // Le lecteur est toujours visible, à sa taille standard, avec ses propres commandes.
-import { getState, isBlocked, saving, remember, setState, setTime, toast, trackById, type Playlist, type Track } from './store';
+import { getState, isBlocked, isDisliked, moodOf, saving, remember, setState, setTime, toast, trackById, type Playlist, type Track } from './store';
 import { playlistIdFromLink, pretty } from './clean';
 import { canSearchYouTube, mixFor } from './yt';
 
@@ -196,7 +196,7 @@ function loadIndex(i: number) {
   retried = ''; setState({ loading: true });
   loadNow(id);
   // dernier morceau de la file : on prépare la suite à l'avance (pas de blanc, même téléphone verrouillé)
-  if (getState().radio && getState().repeat !== 'one' && atEnd()) setTimeout(() => { if (atEnd()) extendWithRadio(); }, 4000);
+  if (getState().radio && getState().repeat !== 'one' && nearEnd()) setTimeout(() => { if (nearEnd()) extendWithRadio(); }, 4000);
 }
 
 // Saute les morceaux connus comme non lisibles
@@ -207,7 +207,7 @@ function step(from: number, dir: 1 | -1, auto: boolean): number | null {
     i += dir;
     if (i >= n) { if (s.repeat === 'off' && auto) return null; i = 0; }
     if (i < 0) i = n - 1;
-    if (!isBlocked(s.queue[i], s)) return i;
+    if (!isBlocked(s.queue[i], s) && !isDisliked(s.queue[i], s)) return i;
   }
   return null;
 }
@@ -215,7 +215,13 @@ function step(from: number, dir: 1 | -1, auto: boolean): number | null {
 // fin de la file : radio (sons similaires) si elle est activée
 function atEnd(): boolean {
   const s = getState();
-  for (let k = s.index + 1; k < s.queue.length; k++) if (!isBlocked(s.queue[k], s)) return false;
+  for (let k = s.index + 1; k < s.queue.length; k++) if (!isBlocked(s.queue[k], s) && !isDisliked(s.queue[k], s)) return false;
+  return true;
+}
+// plus que quelques sons avant la fin : on prépare la suite à l'avance
+function nearEnd(left = 2): boolean {
+  const s = getState(); let n = 0;
+  for (let k = s.index + 1; k < s.queue.length; k++) if (!isBlocked(s.queue[k], s) && !isDisliked(s.queue[k], s) && ++n > left) return false;
   return true;
 }
 let radioBusy = false;
@@ -232,26 +238,84 @@ async function similarTo(id: string): Promise<Track[]> {
     return out.filter((t) => !t.unavailable);
   } finally { host.remove(); }
 }
-async function extendWithRadio(): Promise<boolean> {
+// ---------- Radio de fin de playlist : des sons proches, choisis avec soin ----------
+const foldTxt = (x: string) => x.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+// même chanson (clip, paroles, version « officielle »…) = même clé
+const songKey = (t: Track) => foldTxt(pretty(t).song).replace(/\(.*?\)|\[.*?\]/g, '').replace(/\b(feat|ft)\b.*$/, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const artistKey = (t: Track) => foldTxt(pretty(t).artist || t.author).split(/,|&| x | et | feat\.? | ft\.? /)[0].replace(/vevo|officiel(le)?|official|- topic/g, '').trim();
+// versions qu'on évite (sauf si le son de départ en est une)
+const ODD = /\b(live|en direct|concert|full album|album complet|interview|reaction|réaction|1 hour|1 heure|10 hours|slowed|reverb|sped up|8d|nightcore|karaoke|instrumental|cover|tutorial|tuto|lyrics? video|letra)\b/i;
+async function extendWithRadio(only?: string): Promise<boolean> {
   if (radioBusy) return false;
-  const s = getState(); const seed = s.queue[s.index]; if (!seed) return false;
+  const s = getState(); const cur = s.queue[s.index]; if (!cur) return false;
   radioBusy = true;
   try {
-    const found = (await similarTo(seed)).filter((t) => !getState().queue.includes(t.id) && !isBlocked(t.id));
-    if (!found.length) return false;
-    setState((st) => ({ web: { ...st.web, ...Object.fromEntries(found.map((t) => [t.id, t])) } }));
-    remember(found.map((t) => t.id));
-    const seedT = trackById(seed);
-    setState((st) => ({ queue: [...st.queue, ...found.map((t) => t.id)], base: [...st.base, ...found.map((t) => t.id)], source: st.source?.kind === 'radio' ? st.source : { kind: 'radio', title: `Radio · ${seedT ? pretty(seedT).artist || seedT.title : 'Écho'}` } }));
+    // points de départ : le son en cours + 2 sons récents (écoutés en entier, d'artistes différents, pas « je n'aime pas »)
+    const recent = [...s.log].reverse().filter((l) => l.s >= 60).map((l) => l.i);
+    const seeds: string[] = []; const seedArtists = new Set<string>();
+    for (const id of [cur, ...s.queue.slice(Math.max(0, s.index - 6), s.index).reverse(), ...recent]) {
+      const t = trackById(id); if (!t || isDisliked(id) || seeds.includes(id)) continue;
+      const a = artistKey(t); if (seeds.length && seedArtists.has(a)) continue;
+      seeds.push(id); seedArtists.add(a); if (seeds.length >= (canSearchYouTube() ? 3 : 1)) break;
+    }
+    if (only) seeds.splice(0, seeds.length, only);
+    if (!seeds.length) seeds.push(cur);
+    const lists = await Promise.all(seeds.map((id) => similarTo(id).catch(() => [] as Track[])));
+    // ce que tu aimes : artistes de tes favoris et de tes écoutes ; ce que tu n'aimes pas
+    const liked = new Map<string, number>();
+    for (const id of s.favorites) { const t = trackById(id); if (t) liked.set(artistKey(t), (liked.get(artistKey(t)) || 0) + 2); }
+    for (const l of s.log.slice(-800)) { const t = trackById(l.i); if (t && l.s >= 60) liked.set(artistKey(t), (liked.get(artistKey(t)) || 0) + 1); }
+    const bad = new Map<string, number>(); for (const id of Object.keys(s.disliked)) { const t = trackById(id); if (t) bad.set(artistKey(t), (bad.get(artistKey(t)) || 0) + 1); }
+    const recentIds = new Set(s.log.filter((l) => Date.now() - l.t < 2 * 864e5).map((l) => l.i));
+    const inQueue = new Set(s.queue); const keys = new Set(s.queue.map((id) => trackById(id)).filter(Boolean).map((t) => songKey(t!)));
+    const seedOdd = seeds.some((id) => ODD.test(trackById(id)?.title || ''));
+    const curMood = moodOf(cur);
+    const score = new Map<string, { t: Track; v: number }>();
+    lists.forEach((list, li) => list.forEach((t, pos) => {
+      if (inQueue.has(t.id) || isBlocked(t.id) || isDisliked(t.id) || recentIds.has(t.id) || t.unavailable || !t.title) return;
+      if (!seedOdd && ODD.test(t.title)) return;
+      const a = artistKey(t); if ((bad.get(a) || 0) >= 2) return;
+      const prev = score.get(t.id);
+      let v = 1 - pos / Math.max(list.length, 1) + (li === 0 ? 0.25 : 0);   // place dans la sélection (le son en cours compte plus)
+      if (prev) { prev.v += 0.6 + v * 0.5; return; }                       // proposé par plusieurs sons : bon signe
+      v += Math.min(0.6, (liked.get(a) || 0) * 0.08);                      // artiste que tu écoutes
+      if ((bad.get(a) || 0) === 1) v -= 0.5;
+      score.set(t.id, { t, v });
+    }));
+    // mood proche : petit bonus (calculé après coup, les titres sont maintenant connus)
+    const all = [...score.values()];
+    setState((st) => ({ web: { ...st.web, ...Object.fromEntries(all.filter((x) => !st.web[x.t.id]).map((x) => [x.t.id, x.t])) } }));
+    const ranked = all.map((x) => ({ ...x, v: x.v + (moodOf(x.t.id) === curMood ? 0.2 : 0) })).sort((a, b) => b.v - a.v);
+    // pas deux fois la même chanson, 2 sons max par artiste, jamais le même artiste deux fois de suite
+    const picked: Track[] = []; const per = new Map<string, number>(); const pool = [...ranked];
+    while (picked.length < 15 && pool.length) {
+      const last = picked.length ? artistKey(picked[picked.length - 1]) : artistKey(trackById(cur) || { id: '', title: '', author: '' });
+      const i = pool.findIndex((x) => artistKey(x.t) !== last && (per.get(artistKey(x.t)) || 0) < 2 && !keys.has(songKey(x.t)));
+      if (i < 0) break;
+      const [x] = pool.splice(i, 1); picked.push(x.t); keys.add(songKey(x.t)); per.set(artistKey(x.t), (per.get(artistKey(x.t)) || 0) + 1);
+    }
+    if (!picked.length) return false;
+    remember(picked.map((t) => t.id));
+    const seedT = trackById(cur);
+    setState((st) => ({ queue: [...st.queue, ...picked.map((t) => t.id)], base: [...st.base, ...picked.map((t) => t.id)], source: st.source?.kind === 'radio' ? st.source : { kind: 'radio', title: `Radio · ${seedT ? pretty(seedT).artist || seedT.title : 'Écho'}` } }));
     return true;
   } catch { return false; } finally { radioBusy = false; }
+}
+// « Je n'aime pas » : le son n'est plus proposé et il est sauté quand la musique s'enchaîne (un clic direct le joue quand même)
+export function toggleDislike(id: string) {
+  const was = isDisliked(id);
+  remember([id]);
+  setState((s) => { const d = { ...s.disliked }; if (was) delete d[id]; else d[id] = Date.now(); return { disliked: d, favorites: was ? s.favorites : s.favorites.filter((f) => f !== id) }; });
+  if (was) { toast('Ce son pourra de nouveau t’être proposé.'); return; }
+  toast('Compris : ce son ne te sera plus proposé.');
+  if (getState().queue[getState().index] === id) next(true);
 }
 // « Radio à partir de ce son » (menu d'un morceau)
 export async function radioFrom(id: string) {
   const t = trackById(id);
   playList([id], id, { kind: 'radio', title: `Radio · ${t ? pretty(t).artist || t.title : 'Écho'}` });
   toast('Radio lancée : des sons similaires vont suivre.');
-  await extendWithRadio();
+  await extendWithRadio(id);
 }
 
 export function next(auto = false) {

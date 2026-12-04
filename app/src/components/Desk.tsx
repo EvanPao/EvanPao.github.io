@@ -1,11 +1,11 @@
 // Version ordinateur : menu latéral, barre de lecture en bas, panneau latéral, recherche rapide (Ctrl+K).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { Icon, type IconName } from './Icons';
-import { FavButton, ThemeToggle, Thumb, Wordmark, moodVars } from './ui';
+import { DislikeButton, FavButton, ThemeToggle, Thumb, Wordmark, moodVars } from './ui';
 import { LyricsPanel, QueuePanel } from './Panels';
 import { closePlayer, go, navBack, navForward, navState, playlistMood, toast, trackById, useStore, useTime, type Playlist } from '../lib/store';
 import { fmtTime, pretty } from '../lib/clean';
-import { addManyToMine, toggleFavorite } from '../lib/player';
+import { addManyToMine, prewarm, toggleFavorite } from '../lib/player';
 import { clearSel, dropZone, useSelection } from '../lib/select';
 import { AddAllMenu } from '../views2';
 import { getState, setState } from '../lib/store';
@@ -242,7 +242,7 @@ export function PlayBar() {
         {t ? <button className="soft artist-link" onClick={() => pretty(t).artist && go({ name: 'artist', artist: pretty(t).artist.split(/,|&/)[0].trim() })}>{pretty(t).artist}</button>
           : <small className="soft">Choisis une playlist</small>}
       </div>
-      {id && <FavButton id={id} />}
+      {id && <FavButton id={id} />}{id && <DislikeButton id={id} className="sm" />}
     </div>
     <div className="pb-center">
       <div className="controls s">
@@ -297,6 +297,10 @@ export function Palette({ onClose }: { onClose: () => void }) {
     return out;
   }, [q, lib, discover]);
   useEffect(() => setSel(0), [q]);
+  // le son sélectionné (souris ou flèches) est préparé : Entrée le lance sans attente
+  const selHit = hits[sel];
+  useEffect(() => { prewarm(selHit?.k[0] === 't' ? selHit.thumb || null : null); }, [selHit?.k]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => prewarm(null), []);
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => { list.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest' }); }, [sel]);
   const run = (h: Hit | undefined, shift = false) => {

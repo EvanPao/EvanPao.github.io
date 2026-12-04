@@ -40,6 +40,7 @@ export type State = {
   shuffle: boolean; repeat: Repeat; playing: boolean; ready: boolean;
   favorites: string[];
   moodOverride: Record<string, Mood>;
+  disliked: Record<string, number>; // sons « je n'aime pas » -> date (jamais proposés, sautés à l'enchaînement)
   blocked: Record<string, number>; // vidéos refusées hors YouTube -> date du refus (oublié après 3 jours)
   history: string[];
   pasted: Record<string, string>;  // paroles collées à la main
@@ -51,7 +52,7 @@ export type State = {
 };
 
 const LS = 'echo:v1:';
-const persisted: (keyof State)[] = ['links', 'favorites', 'moodOverride', 'blocked', 'history', 'pasted', 'theme', 'keepAwake', 'extra', 'mine', 'plays', 'searches', 'log', 'radio', 'carAuto', 'backupAt', 'palette', 'dataSaver', 'light', 'volume', 'muted', 'notify', 'shuffle', 'repeat', 'queue', 'index', 'base', 'source'];
+const persisted: (keyof State)[] = ['links', 'favorites', 'moodOverride', 'disliked', 'blocked', 'history', 'pasted', 'theme', 'keepAwake', 'extra', 'mine', 'plays', 'searches', 'log', 'radio', 'carAuto', 'backupAt', 'palette', 'dataSaver', 'light', 'volume', 'muted', 'notify', 'shuffle', 'repeat', 'queue', 'index', 'base', 'source'];
 
 function load<T>(k: string, d: T): T {
   try { const v = localStorage.getItem(LS + k); return v ? (JSON.parse(v) as T) : d; } catch { return d; }
@@ -71,6 +72,7 @@ let state: State = {
   queue: load('queue', []), index: load('index', 0), base: load('base', []),
   source: load('source', null),
   shuffle: load('shuffle', false), repeat: load('repeat', 'all' as Repeat), playing: false, ready: false,
+  disliked: load('disliked', {}),
   favorites: load('favorites', []), moodOverride: load('moodOverride', {}), blocked: (() => { const b = load<Record<string, number> | string[]>('blocked', {}); return Array.isArray(b) ? {} : b; })(),
   history: load('history', []), pasted: load('pasted', {}), theme: load('theme', 'auto' as ThemePref),
   light: load('light', false), loading: false,
@@ -126,6 +128,13 @@ export function playlistMood(p: Playlist): Mood {
   return state.moodOverride['pl:' + p.id] || dominantMood(p.tracks.slice(0, 60).map((t) => moodOf(t.id)));
 }
 export const isBlocked = (id: string, s: State = state) => { const t = s.blocked[id]; return !!t && Date.now() - t < 3 * 86400e3; };
+export const isDisliked = (id: string, s: State = state) => !!s.disliked[id];
+// artistes dont tu n'aimes pas plusieurs sons : moins proposés par la radio
+export function dislikedArtists(s: State = state): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const id of Object.keys(s.disliked)) { const t = trackById(id); const a = t ? channelName(t.author).toLowerCase() : ''; if (a) m.set(a, (m.get(a) || 0) + 1); }
+  return m;
+}
 export const currentId = (s: State = state) => s.queue[s.index];
 export const artistOf = (t: Track) => channelName(t.author);
 

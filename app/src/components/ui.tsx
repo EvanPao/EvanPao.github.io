@@ -8,7 +8,7 @@ import { MOODS, MOOD_KEYS, MOOD_SOUL, type Mood } from '../lib/moods';
 import { colorsFor } from '../lib/themes';
 import { fmtTime, pretty, thumb } from '../lib/clean';
 import { PC, clearSel, dragEnd, dragStart, rangeSel, toggleSel, useSelected } from '../lib/select';
-import { addToMine, addToQueue, createMine, cycleRepeat, radioFrom, next, playNext, prev, prewarm, seek, toggle, toggleFavorite, toggleShuffle } from '../lib/player';
+import { addToMine, addToQueue, createMine, cycleRepeat, radioFrom, next, playNext, prev, prewarm, seek, toggleDislike, toggle, toggleFavorite, toggleShuffle } from '../lib/player';
 
 export const moodVars = (m: Mood) => { const c = colorsFor(m); return { '--a': c.a, '--b': c.b } as CSSProperties; };
 
@@ -76,6 +76,13 @@ export function Controls({ size = 'l' }: { size?: 'l' | 's' }) {
   </div>;
 }
 
+// « Je n'aime pas » : ce son n'est plus proposé et il est sauté quand la musique s'enchaîne
+export function DislikeButton({ id, className = '' }: { id: string; className?: string }) {
+  const on = useStore((s) => !!s.disliked[id]);
+  return <button className={'iconbtn dislike ' + className + (on ? ' on' : '')} onClick={() => toggleDislike(id)} aria-pressed={on}
+    aria-label={on ? 'Retirer « je n’aime pas »' : 'Je n’aime pas ce son'} title={on ? 'Retirer « je n’aime pas »' : 'Je n’aime pas (ne plus le proposer)'}><Icon n="thumbDown" size={19} /></button>;
+}
+
 export function FavButton({ id }: { id: string }) {
   const fav = useStore((s) => s.favorites.includes(id));
   const [pop, setPop] = useState(false);
@@ -132,6 +139,7 @@ function Menu({ t, onClose, at }: { t: Track; onClose: () => void; at?: { x: num
       <button role="menuitem" onClick={() => { playNext(t.id); onClose(); }}><Icon n="play" size={18} />Lire ensuite</button>
       <button role="menuitem" onClick={() => { addToQueue(t.id); onClose(); }}><Icon n="queue" size={18} />Ajouter à la file</button>
       <button role="menuitem" onClick={() => { toggleFavorite(t.id); onClose(); }}><Icon n="heartO" size={18} />{getState().favorites.includes(t.id) ? 'Retirer des favoris' : 'Ajouter aux favoris'}</button>
+      <button role="menuitem" onClick={() => { toggleDislike(t.id); onClose(); }}><Icon n="thumbDown" size={18} />{getState().disliked[t.id] ? 'Retirer « je n’aime pas »' : 'Je n’aime pas ce son'}</button>
       <button role="menuitem" onClick={() => { radioFrom(t.id); onClose(); }}><Icon n="spark" size={18} />Radio à partir de ce son</button>
       <button role="menuitem" onClick={() => { shareTrack(t.id); onClose(); }}><Icon n="share" size={18} />Partager</button>
       {pretty(t).artist && <button role="menuitem" onClick={() => { go({ name: 'artist', artist: pretty(t).artist.split(/,|&/)[0].trim() }); onClose(); }}><Icon n="mic" size={18} />Voir l’artiste</button>}
@@ -145,6 +153,7 @@ function Menu({ t, onClose, at }: { t: Track; onClose: () => void; at?: { x: num
 export function TrackRow({ id, num, onPlay, current, extra }: { id: string; num?: string | number; onPlay: () => void; current?: boolean; extra?: React.ReactNode }) {
   const t = trackById(id) || { id, title: 'Vidéo', author: '' };
   const blocked = useStore((s) => isBlocked(id, s));
+  const disliked = useStore((s) => !!s.disliked[id]);
   const playing = useStore((s) => s.playing);
   const [menu, setMenu] = useState(false);
   const [at, setAt] = useState<{ x: number; y: number } | undefined>();
@@ -156,14 +165,14 @@ export function TrackRow({ id, num, onPlay, current, extra }: { id: string; num?
     if (PC && e.shiftKey) { rangeSel(id, e.currentTarget as HTMLElement); return; }
     clearSel(); onPlay();
   };
-  return <div className={'track' + (current ? ' cur' : '') + (blocked ? ' blocked' : '') + (picked ? ' sel' : '')} style={moodVars(m)} data-tid={id}
+  return <div className={'track' + (current ? ' cur' : '') + (blocked ? ' blocked' : '') + (disliked ? ' disliked' : '') + (picked ? ' sel' : '')} style={moodVars(m)} data-tid={id}
     draggable={PC || undefined} onDragStart={PC ? (e) => dragStart(e, id, pretty(t).song) : undefined} onDragEnd={PC ? dragEnd : undefined}
     onPointerEnter={(e) => { if (e.pointerType === 'mouse') prewarm(t.id); }} onPointerLeave={() => prewarm(null)}
     onContextMenu={(e) => { e.preventDefault(); setAt({ x: e.clientX, y: e.clientY }); setMenu(true); }}>
     <button className="track-main" onClick={click} title={blocked ? 'Refusé hors YouTube la dernière fois : clique pour réessayer' : 'Lire'}>
       {num !== undefined && <span className="num">{current && playing ? <span className="eq"><i /><i /><i /></span> : <span className="n">{num}</span>}<span className="pi"><Icon n={current && playing ? 'pause' : 'play'} size={16} /></span></span>}
       <span className="thumb-wrap"><Thumb id={id} w={52} />{current && playing && num === undefined && <span className="thumb-eq"><span className="eq"><i /><i /><i /></span></span>}</span>
-      <span className="tt"><b>{pretty(t).song}</b><small>{pretty(t).artist}{blocked ? ' · lisible seulement sur YouTube' : ''}</small></span>
+      <span className="tt"><b>{pretty(t).song}</b><small>{pretty(t).artist}{blocked ? ' · lisible seulement sur YouTube' : ''}{disliked ? ' · tu n’aimes pas (sauté)' : ''}</small></span>
       <span className="col-artist">{pretty(t).artist}</span>
     </button>
     <span className="row-fav"><FavButton id={id} /></span>
@@ -190,6 +199,6 @@ export function NowInfo({ big }: { big?: boolean }) {
   if (!t) return <div className="nowinfo"><div className={'np-title serif' + (big ? ' big' : '')}>Rien en lecture</div><div className="soft">Choisis une playlist pour commencer.</div></div>;
   return <div className="nowinfo">
     <div className={'np-title serif' + (big ? ' big' : '') + (pretty(t).song.length > 42 ? ' long' : '')}>{pretty(t).song}</div>
-    <div className="np-sub"><button className="soft artist-link" onClick={() => pretty(t).artist && go({ name: 'artist', artist: pretty(t).artist.split(/,|&/)[0].trim() })}>{pretty(t).artist}</button><FavButton id={t.id} /></div>
+    <div className="np-sub"><button className="soft artist-link" onClick={() => pretty(t).artist && go({ name: 'artist', artist: pretty(t).artist.split(/,|&/)[0].trim() })}>{pretty(t).artist}</button><FavButton id={t.id} /><DislikeButton id={t.id} className="desk-only" /></div>
   </div>;
 }

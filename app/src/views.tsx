@@ -294,16 +294,21 @@ export function Search({ q }: { q: string }) {
   const mine = useStore((s) => s.mine);
   const web = canSearchYouTube();
   const [all, setAll] = useState(false);
+  // index préparé une seule fois (et non à chaque lettre tapée)
+  const index = useMemo(() => {
+    const out: { id: string; h: string }[] = []; const seen = new Set<string>();
+    for (const p of [...mine, ...playlists]) for (const t of p.tracks) {
+      if (seen.has(t.id)) continue; seen.add(t.id);
+      out.push({ id: t.id, h: fold(t.title + ' ' + t.author + ' ' + p.title + ' ' + MOODS[moodOf(t.id)].name) });
+    }
+    return out;
+  }, [playlists, mine]);
   const res = useMemo(() => {
     const words = fold(q).split(/\s+/).filter(Boolean);
     if (!words.length) return { tracks: [] as string[], pls: [] as Playlist[] };
-    const seen = new Set<string>(); const tracks: string[] = [];
-    for (const p of [...mine, ...playlists]) for (const t of p.tracks) {
-      const h = fold(t.title + ' ' + t.author + ' ' + p.title + ' ' + MOODS[moodOf(t.id)].name);
-      if (!seen.has(t.id) && words.every((w) => h.includes(w))) { seen.add(t.id); tracks.push(t.id); }
-    }
+    const tracks = index.filter((x) => words.every((w) => x.h.includes(w))).map((x) => x.id);
     return { tracks, pls: [...mine, ...playlists].filter((p) => words.every((w) => fold(p.title).includes(w))) };
-  }, [q, playlists, mine]);
+  }, [q, index, playlists, mine]);
   return <div className="view">
     <div className="search big">
       <Icon n="search" />
@@ -381,7 +386,7 @@ function WebSearch({ q }: { q: string }) {
         keep(r.tracks); setRes({ q: query, ids: r.tracks.map((t) => t.id), next: r.next });
       } catch { if (!off) setErr(true); }
       finally { if (!off) setBusy(false); }
-    }, 550);
+    }, 300);
     return () => { off = true; clearTimeout(timer); };
   }, [q]);
   const more = async () => {
@@ -532,7 +537,7 @@ export function Discover() {
     const fav = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([m]) => m);
     const seen = new Set<string>(); const out: string[] = [];
     for (const p of charts) for (const t of p.tracks) {
-      if (seen.has(t.id) || mine.has(t.id) || t.unavailable || !t.title || isBlocked(t.id)) continue;
+      if (seen.has(t.id) || mine.has(t.id) || t.unavailable || !t.title || isBlocked(t.id) || getState().disliked[t.id]) continue;
       seen.add(t.id); if (fav.includes(moodOf(t.id))) out.push(t.id);
     }
     return { ids: out.slice(0, 30), moods: fav };

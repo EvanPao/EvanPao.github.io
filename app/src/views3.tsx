@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './components/Icons';
 import { Empty, Thumb, TrackRow, moodVars } from './components/ui';
 import { go, moodOf, trackById, useStore, type LogEntry } from './lib/store';
-import { playList } from './lib/player';
+import { playList, prewarm } from './lib/player';
 import { pretty } from './lib/clean';
 import { MOODS, MOOD_SOUL, tasteFrom, type Mood } from './lib/moods';
 import { buildMix, cachedMix } from './lib/mix';
@@ -68,7 +68,7 @@ export function DailyMix() {
   if (!mix?.ids.length) return busy ? <div className="mix-card glass loading"><span className="spinner" /> Préparation de ton mix du jour…</div> : null;
   const covers = mix.ids.slice(0, 4);
   const fresh = Object.keys(mix.tracks).length;
-  return <button className="mix-card glass" onClick={() => playList(mix.ids, undefined, { kind: 'radio', title: 'Ton mix du jour' }, false)}>
+  return <button className="mix-card glass" onPointerEnter={(e) => { if (e.pointerType === 'mouse' && mix.ids[0]) prewarm(mix.ids[0]); }} onPointerLeave={() => prewarm(null)} onClick={() => playList(mix.ids, undefined, { kind: 'radio', title: 'Ton mix du jour' }, false)}>
     <span className="mix-covers">{covers.map((id) => <Thumb key={id} id={id} w={64} />)}</span>
     <span className="mix-txt"><span className="kicker">Pour toi · aujourd’hui</span><b className="serif">Ton mix du jour</b>
       <small className="soft">{mix.ids.length} sons · tes préférés{fresh ? ` et ${fresh} découverte${fresh > 1 ? 's' : ''}` : ''}</small></span>
@@ -84,7 +84,7 @@ export function defaultRecapMonth(log: LogEntry[]): string {
   return now.getDate() <= 7 && log.some((l) => monthKey(new Date(l.t)) === prev) ? prev : monthKey(now);
 }
 
-type Recap = { minutes: number; plays: number; distinct: number; days: number; songs: [string, number][]; artists: [string, number, string][]; mood: Mood | null; share: number; best: { t: number; s: number } | null };
+type Recap = { minutes: number; plays: number; distinct: number; days: number; songs: [string, number][]; artists: [string, number, string][]; mood: Mood | null; share: number; best: { t: number; s: number } | null; perDay: number[] };
 function useRecap(month: string): Recap {
   const log = useStore((s) => s.log);
   return useMemo(() => {
@@ -96,6 +96,9 @@ function useRecap(month: string): Recap {
       if (a) { const x = artists.get(a) || [0, l.i]; artists.set(a, [x[0] + l.s, x[1]]); }
       const k = dayKey(l.t); days.set(k, (days.get(k) || 0) + l.s);
     }
+    const [yy, mm] = month.split('-').map(Number); const n = new Date(yy, mm, 0).getDate();
+    const perDay = Array.from({ length: n }, () => 0);
+    for (const l of rows) perDay[new Date(l.t).getDate() - 1] += l.s / 60;
     const best = [...days].sort((a, b) => b[1] - a[1])[0];
     const bestRow = best ? rows.find((r) => dayKey(r.t) === best[0])! : null;
     const taste = tasteFrom(rows.map((r) => ({ ...r, t: Date.now() })), moodOf);
@@ -103,7 +106,7 @@ function useRecap(month: string): Recap {
       minutes: Math.round(rows.reduce((a, l) => a + l.s, 0) / 60), plays: rows.length, distinct: songs.size, days: days.size,
       songs: [...songs].sort((a, b) => b[1] - a[1]).slice(0, 5),
       artists: [...artists].sort((a, b) => b[1][0] - a[1][0]).slice(0, 3).map(([a, [s, id]]) => [a, s, id]),
-      mood: taste?.mood || null, share: taste?.share || 0, best: best && bestRow ? { t: bestRow.t, s: best[1] } : null,
+      mood: taste?.mood || null, share: taste?.share || 0, best: best && bestRow ? { t: bestRow.t, s: best[1] } : null, perDay,
     };
   }, [log, month]);
 }
@@ -145,15 +148,33 @@ export function RecapView({ month: m0 }: { month?: string }) {
         <div className="recap-mini"><b>{r.days}</b><span>jour{r.days > 1 ? 's' : ''} d’écoute</span></div>
       </div>
       {r.mood && <div className="recap-mood" style={moodVars(r.mood)}><span className="kicker">Ton ambiance</span><b className="serif">{MOOD_SOUL[r.mood].title}</b><small>{r.share} % de ton temps d’écoute · {MOODS[r.mood].name}</small></div>}
+      <MonthBars perDay={r.perDay} month={month} />
+      <div className="recap-cols"><div>
       <div className="sec-head"><h2>Tes sons du mois</h2><button className="linkbtn" onClick={() => playList(r.songs.map(([id]) => id), undefined, { kind: 'track', title: `Top de ${monthName(month)}` }, false)}>Tout lire</button></div>
       <div className="list">{r.songs.map(([id, s], k) => <TrackRow key={id} id={id} num={k + 1} onPlay={() => playList(r.songs.map(([x]) => x), id, { kind: 'track', title: `Top de ${monthName(month)}` }, false)} extra={<span className="hist-time">{Math.round(s / 60)} min</span>} />)}</div>
+      </div><div>
       {r.artists.length > 0 && <><div className="sec-head"><h2>Tes artistes</h2></div>
         <div className="recap-artists">{r.artists.map(([a, s, id], k) => <button key={a} className="recap-artist" onClick={() => go({ name: 'artist', artist: a })}>
-          <span className="ra-n serif">{k + 1}</span><Thumb id={id} w={64} radius={32} /><span><b>{a}</b><small className="soft">{Math.round(s / 60)} min</small></span></button>)}</div></>}
+          <span className="ra-n serif">{k + 1}</span><Thumb id={id} w={64} radius={32} /><span><b>{a}</b><small className="soft">{Math.round(s / 60)} min · {Math.round((s / 60 / Math.max(1, r.minutes)) * 100)} % du mois</small><i className="ra-bar"><i style={{ width: Math.round((s / r.artists[0][1]) * 100) + '%' }} /></i></span></button>)}</div></>}
       {r.best && <p className="soft recap-best">Ton plus gros jour : <b>{dayLabel(r.best.t).toLowerCase()}</b>, {Math.round(r.best.s / 60)} min de musique.</p>}
+      </div></div>
       <button className="btn" style={{ margin: '8px 0 40px' }} onClick={share} disabled={busy}><Icon n="share" size={18} />{busy ? 'Création de l’image…' : 'Partager mon bilan'}</button>
     </>}
     <canvas ref={canvas} hidden />
+  </div>;
+}
+
+// Barres jour par jour du mois (bureau seulement)
+function MonthBars({ perDay, month }: { perDay: number[]; month: string }) {
+  const max = Math.max(1, ...perDay); const now = new Date();
+  const today = month === monthKey(now) ? now.getDate() : 0;
+  const [y, m] = month.split('-').map(Number);
+  return <div className="card glass daybars month-bars desk-only">
+    <div className="db-head"><b>Jour après jour</b><span className="soft small">{perDay.filter((v) => v >= 1).length} jours d’écoute</span></div>
+    <div className="db-bars" style={{ gridTemplateColumns: `repeat(${perDay.length}, 1fr)` }}>{perDay.map((v, i) => {
+      const d = new Date(y, m - 1, i + 1); const wk = d.getDay() === 1 || i === 0;
+      return <div key={i} className={'db-col' + (i + 1 === today ? ' today' : '') + (today && i + 1 > today ? ' future' : '')} title={`${d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' })} · ${Math.round(v)} min`}>
+        <i style={{ height: Math.max(3, (v / max) * 100) + '%' }} /><small>{wk ? i + 1 : '\u00a0'}</small></div>; })}</div>
   </div>;
 }
 
