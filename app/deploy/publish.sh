@@ -12,3 +12,4 @@ cp "$SRC/deploy/refresh.yml" .github/workflows/refresh.yml
 cp "$SRC/deploy/ios.yml" .github/workflows/ios.yml
 cp "$SRC/deploy/pc.yml" .github/workflows/pc.yml
 cp "$SRC/README.md" README.md
+cp "$SRC/CLAUDE.md" CLAUDE.md
