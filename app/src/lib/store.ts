@@ -31,6 +31,7 @@ export type State = {
   muted: boolean;
   notify: boolean;                 // PC : notification à chaque nouveau son
   cellular: boolean;               // iPhone : connexion mobile en cours (non gardé)
+  inCar: boolean;                  // iPhone : CarPlay branché en ce moment (non gardé)
   palette: string;                 // thème de couleurs (voir themes.ts)                // playlists créées dans Écho
   web: Record<string, Track>;      // résultats de la recherche YouTube (non gardés)
   extra: Record<string, Track>;    // morceaux écoutés/aimés venant de Découvrir (gardés s'ils sortent du classement)              // garder l'écran allumé pendant la lecture
@@ -67,7 +68,7 @@ function lastView(): View {
 }
 let state: State = {
   playlists: load('playlists', []),
-  discover: load('discover', []), keepAwake: load('keepAwake', false), extra: load('extra', {}), mine: load('mine', []), searches: load('searches', []), log: load('log', []), radio: load('radio', true), carAuto: load('carAuto', true), backupAt: load('backupAt', 0), palette: load('palette', 'ambiance'), dataSaver: load('dataSaver', false), volume: load('volume', 100), muted: load('muted', false), notify: load('notify', true), cellular: false, plays: load('plays', (() => { const src = load<State['source']>('source', null); return src?.kind === 'playlist' && src.id ? { [src.id]: 1 } : {}; })()), web: {},
+  discover: load('discover', []), keepAwake: load('keepAwake', false), extra: load('extra', {}), mine: load('mine', []), searches: load('searches', []), log: load('log', []), radio: load('radio', true), carAuto: load('carAuto', true), backupAt: load('backupAt', 0), palette: load('palette', 'ambiance'), dataSaver: load('dataSaver', false), volume: load('volume', 100), muted: load('muted', false), notify: load('notify', true), cellular: false, inCar: false, plays: load('plays', (() => { const src = load<State['source']>('source', null); return src?.kind === 'playlist' && src.id ? { [src.id]: 1 } : {}; })()), web: {},
   links: load('links', []),
   queue: load('queue', []), index: load('index', 0), base: load('base', []),
   source: load('source', null),

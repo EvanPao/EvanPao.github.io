@@ -149,8 +149,19 @@ function Dock() {
 
 function BottomNav() {
   const view = useStore((s) => s.view);
-  return <nav className="bottomnav">{NAV_PHONE.map((n) => <button key={n.v} className={view.name === n.v || (n.v === 'playlists' && view.name === 'playlist') ? 'on' : ''}
-    onClick={() => go(n.v === 'search' ? { name: 'search', q: '' } : ({ name: n.v } as never))}><Icon n={n.i} />{n.l}</button>)}</nav>;
+  const at = NAV_PHONE.findIndex((n) => view.name === n.v || (n.v === 'playlists' && view.name === 'playlist'));
+  return <nav className="bottomnav" style={{ '--n': NAV_PHONE.length, '--at': at } as CSSProperties}>
+    {at >= 0 && <span className="bn-pill" aria-hidden="true" />}
+    {NAV_PHONE.map((n, i) => <button key={n.v} className={i === at ? 'on' : ''} aria-current={i === at ? 'page' : undefined}
+      onClick={() => { if (i !== at) haptic('select'); go(n.v === 'search' ? { name: 'search', q: '' } : ({ name: n.v } as never)); }}><Icon n={n.i} size={23} /><span>{n.l}</span></button>)}
+  </nav>;
+}
+
+// CarPlay branché mais mode voiture fermé : on propose d'y revenir, au-dessus du mini-lecteur
+function CarPill() {
+  const inCar = useStore((s) => s.inCar);
+  if (!inCar) return null;
+  return <button className="car-pill" onClick={() => { haptic(); go({ name: 'car' }); }}><Icon n="car" size={18} />Mode voiture</button>;
 }
 
 // Si un écran plante : on affiche l'erreur (au lieu d'un écran vide) et un bouton pour revenir à l'accueil
@@ -278,6 +289,7 @@ export default function App() {
   useEffect(() => { // mode voiture automatique (CarPlay, app iPhone) + codes de synchronisation reçus par l'app
     const w = window as unknown as { __echoCarState?: boolean; __echoImport?: (h: string) => void; __echoPendingImport?: string };
     const car = (on: boolean) => {
+      if (getState().inCar !== on) setState({ inCar: on });
       if (!getState().carAuto) return;
       if (on && getState().view.name !== 'car') go({ name: 'car' });
       if (!on && getState().view.name === 'car') closePlayer();
@@ -333,7 +345,7 @@ export default function App() {
       </> : <>
         {!isPlayer && <TopNav wide={false} />}
         <main className="solo"><Guard key={view.name}>{main}</Guard></main>
-        {!isPlayer && <div className="bottom">{id && <Dock />}<BottomNav /></div>}
+        {!isPlayer && <div className="bottom"><CarPill />{id && <Dock />}<BottomNav /></div>}
         {!isPlayer && id && <FloatPlayer onOpen={() => go({ name: 'player' })} />}
       </>}
     </div>

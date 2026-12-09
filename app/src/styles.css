@@ -262,10 +262,25 @@ main.solo { padding: 0 48px 48px; }
 .dock .yt-slot { border-radius: 18px; box-shadow: none; }
 .dock-row { display: flex; align-items: center; gap: 6px; padding: 8px 4px 8px 6px; }
 .dock-info { flex: 1; display: flex; align-items: center; gap: 10px; text-align: left; overflow: hidden; }
-.bottomnav { display: flex; justify-content: space-around; padding: 6px 8px max(10px, env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--bg) 97%, transparent); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-top: 1px solid var(--line); }
-.bottomnav button { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; font-weight: 500; color: var(--soft); padding: 6px 8px; min-width: 56px; }
-.bottomnav button.on { color: var(--ink); }
-.bottomnav button.on .ic { color: color-mix(in srgb, var(--a) 80%, var(--ink)); }
+.bottom::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 70px; z-index: -1; pointer-events: none; background: linear-gradient(transparent, color-mix(in srgb, var(--bg) 92%, transparent)); }
+/* barre d'onglets téléphone : flottante, arrondie, repère animé sous l'onglet actif */
+.bottomnav { position: relative; display: grid; grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr)); margin: 0 10px max(10px, env(safe-area-inset-bottom)); padding: 6px; border-radius: 28px;
+  background: color-mix(in srgb, var(--solid, var(--bg)) 97%, transparent); backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  border: 1px solid var(--line); box-shadow: 0 10px 30px -12px rgba(0,0,0,.35), 0 1px 0 rgba(255,255,255,.06) inset; }
+.bn-pill { position: absolute; top: 6px; bottom: 6px; left: 6px; width: calc((100% - 12px) / var(--n, 5)); border-radius: 22px; transform: translateX(calc(var(--at, 0) * 100%));
+  background: color-mix(in srgb, var(--a) 20%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--a) 22%, transparent) inset; transition: transform .42s cubic-bezier(.3,1.25,.5,1); }
+.bottomnav button { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 500; letter-spacing: .01em; color: var(--soft); padding: 7px 2px 6px; min-width: 0; border-radius: 22px; -webkit-tap-highlight-color: transparent; }
+.bottomnav button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bottomnav button .ic { transition: transform .32s cubic-bezier(.3,1.4,.5,1), color .2s; }
+.bottomnav button:active .ic { transform: scale(.88); }
+.bottomnav button.on { color: var(--ink); font-weight: 650; }
+.bottomnav button.on .ic { color: color-mix(in srgb, var(--a) 80%, var(--ink)); transform: translateY(-1px) scale(1.06); }
+@media (prefers-reduced-motion: reduce) { .bn-pill, .bottomnav button .ic { transition: none; } }
+/* CarPlay branché : bouton pour revenir au mode voiture */
+.car-pill { display: flex; align-items: center; gap: 8px; width: max-content; margin: 0 auto 8px; padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 650;
+  background: var(--ink); color: var(--bg); box-shadow: 0 8px 24px -8px rgba(0,0,0,.45); animation: car-in .4s cubic-bezier(.3,1.3,.5,1); -webkit-tap-highlight-color: transparent; }
+.car-pill:active { transform: scale(.96); }
+@keyframes car-in { from { opacity: 0; transform: translateY(10px) scale(.94); } }
 .app.narrow .scancard { left: 10px; right: 10px; width: auto; top: max(10px, env(safe-area-inset-top)); }
 
 /* Lecteur sur téléphone : tout tient dans l'écran, la vidéo reste visible */
